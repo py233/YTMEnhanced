@@ -158,6 +158,7 @@ NSString *YTMULyricsPageTranslationProviderTitle(void) {
     if ([provider isEqualToString:YTMUTranslationProviderAnthropic]) return YTMULyricsPageLocalized(@"PROVIDER_ANTHROPIC", @"Anthropic");
     if ([provider isEqualToString:YTMUTranslationProviderGemini]) return YTMULyricsPageLocalized(@"PROVIDER_GEMINI", @"Gemini");
     if ([provider isEqualToString:YTMUTranslationProviderOpenAI]) return YTMULyricsPageLocalized(@"PROVIDER_OPENAI", @"OpenAI-compatible");
+    if ([provider isEqualToString:YTMUTranslationProviderOpenCode]) return YTMULyricsPageLocalized(@"PROVIDER_OPENCODE", @"OpenCode");
     return provider.length ? provider : YTMULyricsPageLocalized(@"LYRICS_PROVIDER_FALLBACK", @"translator");
 }
 

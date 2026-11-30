@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "เข้ากันได้กับ OpenAI";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "แพ็กเกจ";
+"OPENCODE_PLAN_GO" = "สมัครสมาชิก Go";
+"OPENCODE_PLAN_ZEN" = "Zen (จ่ายตามการใช้งาน)";
 "SYNCED_LYRICS" = "เลเยอร์เนื้อเพลงซิงค์";
 "LYRICS_SOURCE" = "แหล่งเนื้อเพลง";
 "LYRICS_SOURCE_AUTO" = "อัตโนมัติ";

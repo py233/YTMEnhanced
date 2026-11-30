@@ -7,6 +7,7 @@ NSString *const YTMUTranslationProviderGoogle    = @"google-translate";
 NSString *const YTMUTranslationProviderAnthropic = @"anthropic";
 NSString *const YTMUTranslationProviderGemini    = @"gemini";
 NSString *const YTMUTranslationProviderOpenAI    = @"openai-compatible";
+NSString *const YTMUTranslationProviderOpenCode  = @"opencode";
 
 NSString *const YTMUTranslationErrorDomain = @"YTMUTranslationErrorDomain";
 NSString *const YTMUTranslationErrorHTTPStatusKey = @"YTMUTranslationHTTPStatus";
@@ -31,6 +32,8 @@ NSString *YTMUTranslationDefaultModelForProvider(NSString *providerName) {
     if ([providerName isEqualToString:YTMUTranslationProviderAnthropic]) return @"claude-haiku-4-5-20251001";
     if ([providerName isEqualToString:YTMUTranslationProviderGemini]) return @"gemini-2.0-flash";
     if ([providerName isEqualToString:YTMUTranslationProviderOpenAI]) return @"gpt-4o-mini";
+    // On the Go plan; answers a whole song in seconds at reasoning effort "none".
+    if ([providerName isEqualToString:YTMUTranslationProviderOpenCode]) return @"hy4";
     return @"";
 }
 

@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "OpenAI互換";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "プラン";
+"OPENCODE_PLAN_GO" = "Go サブスクリプション";
+"OPENCODE_PLAN_ZEN" = "Zen（従量課金）";
 "SYNCED_LYRICS" = "同期歌詞オーバーレイ";
 "LYRICS_SOURCE" = "歌詞ソース";
 "LYRICS_SOURCE_AUTO" = "自動";

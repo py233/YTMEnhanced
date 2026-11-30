@@ -175,6 +175,7 @@ NSDictionary<NSString *, id> *YTMUSettingsBuiltInDefaults(void) {
             @"translationProvider": @"google-translate",
             @"translationTargetLang": @"auto",
             @"translationBaseUrl": @"https://api.openai.com/v1",
+            @"translationOpenCodePlan": @"go",
             @"translationDebugLogs": @NO,
         };
     });

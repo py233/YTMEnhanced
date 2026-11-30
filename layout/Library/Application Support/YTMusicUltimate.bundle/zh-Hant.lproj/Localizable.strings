@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "OpenAI 相容";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "方案";
+"OPENCODE_PLAN_GO" = "Go 訂閱";
+"OPENCODE_PLAN_ZEN" = "Zen（按量計費）";
 "SYNCED_LYRICS" = "同步歌詞浮層";
 "LYRICS_SOURCE" = "歌詞來源";
 "LYRICS_SOURCE_AUTO" = "自動";

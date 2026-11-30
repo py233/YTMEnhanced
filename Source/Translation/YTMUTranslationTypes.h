@@ -8,6 +8,8 @@ extern NSString *const YTMUTranslationProviderGoogle;
 extern NSString *const YTMUTranslationProviderAnthropic;
 extern NSString *const YTMUTranslationProviderGemini;
 extern NSString *const YTMUTranslationProviderOpenAI;
+// OpenCode Go / Zen: routes each model to its native API (see YTMUOpenCodeProvider).
+extern NSString *const YTMUTranslationProviderOpenCode;
 
 extern NSString *const YTMUTranslationErrorDomain;
 

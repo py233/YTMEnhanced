@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "OpenAI-compatible";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "Plan";
+"OPENCODE_PLAN_GO" = "Go subscription";
+"OPENCODE_PLAN_ZEN" = "Zen (pay as you go)";
 "SYNCED_LYRICS" = "Synced lyrics overlay";
 "LYRICS_SOURCE" = "Lyrics source";
 "LYRICS_SOURCE_AUTO" = "Auto";

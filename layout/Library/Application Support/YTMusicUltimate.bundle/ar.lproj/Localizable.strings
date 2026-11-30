@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "متوافق مع OpenAI";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "الخطة";
+"OPENCODE_PLAN_GO" = "اشتراك Go";
+"OPENCODE_PLAN_ZEN" = "Zen (الدفع حسب الاستخدام)";
 "SYNCED_LYRICS" = "طبقة كلمات الأغاني المتزامنة";
 "LYRICS_SOURCE" = "مصدر الكلمات";
 "LYRICS_SOURCE_AUTO" = "تلقائي";

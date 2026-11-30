@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "OpenAI-совместимый";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "Тариф";
+"OPENCODE_PLAN_GO" = "Подписка Go";
+"OPENCODE_PLAN_ZEN" = "Zen (оплата по факту)";
 "SYNCED_LYRICS" = "Слой синхронизированного текста";
 "LYRICS_SOURCE" = "Источник текста";
 "LYRICS_SOURCE_AUTO" = "Автоматически";

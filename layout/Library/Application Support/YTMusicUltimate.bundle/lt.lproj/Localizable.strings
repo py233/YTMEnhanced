@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "Suderinama su OpenAI";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "Planas";
+"OPENCODE_PLAN_GO" = "Go prenumerata";
+"OPENCODE_PLAN_ZEN" = "Zen (mokėjimas pagal naudojimą)";
 "SYNCED_LYRICS" = "Sinchroninių dainų žodžių sluoksnis";
 "LYRICS_SOURCE" = "Žodžių šaltinis";
 "LYRICS_SOURCE_AUTO" = "Automatinis";

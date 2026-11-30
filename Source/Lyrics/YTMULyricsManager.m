@@ -89,6 +89,9 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
     } else if ([provider isEqualToString:YTMUTranslationProviderOpenAI]) {
         name = YTMULyricsManagerLocalized(@"PROVIDER_OPENAI", @"OpenAI-compatible");
         model = YTMULyricsSettingsString(@"translationModel_openai-compatible", YTMUTranslationDefaultModelForProvider(provider));
+    } else if ([provider isEqualToString:YTMUTranslationProviderOpenCode]) {
+        name = YTMULyricsManagerLocalized(@"PROVIDER_OPENCODE", @"OpenCode");
+        model = YTMULyricsSettingsString(@"translationModel_opencode", YTMUTranslationDefaultModelForProvider(provider));
     }
 
     if (!name.length) name = provider.length ? provider : YTMULyricsManagerLocalized(@"LYRICS_PROVIDER_FALLBACK", @"translator");

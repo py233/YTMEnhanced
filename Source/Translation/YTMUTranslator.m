@@ -5,6 +5,7 @@
 #import "Providers/YTMUAnthropicProvider.h"
 #import "Providers/YTMUGeminiProvider.h"
 #import "Providers/YTMUOpenAIProvider.h"
+#import "Providers/YTMUOpenCodeProvider.h"
 #import "../Utils/YTMUSettings.h"
 
 @interface YTMUTranslator ()
@@ -43,11 +44,13 @@ static void YTMUCompleteOnMain(void (^block)(void)) {
         id<YTMUTranslationProvider> anthropic = [[YTMUAnthropicProvider alloc] init];
         id<YTMUTranslationProvider> gemini = [[YTMUGeminiProvider alloc] init];
         id<YTMUTranslationProvider> openai = [[YTMUOpenAIProvider alloc] init];
+        id<YTMUTranslationProvider> opencode = [[YTMUOpenCodeProvider alloc] init];
         _providers = @{
             [google providerName]: google,
             [anthropic providerName]: anthropic,
             [gemini providerName]: gemini,
             [openai providerName]: openai,
+            [opencode providerName]: opencode,
         };
     }
     return self;

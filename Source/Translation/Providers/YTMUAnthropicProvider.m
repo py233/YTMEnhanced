@@ -3,17 +3,17 @@
 #import "../YTMULLMTextUtils.h"
 #import "../../Utils/YTMUSettings.h"
 
-// Construct the messages endpoint URL from the user-configured base.
-// Empty / missing → official api.anthropic.com. We accept whatever
-// shape the user pastes (host root, host with /v1, full /v1/messages
-// path) so a custom proxy like https://anthropic.my-gateway.com or
+static NSString *const YTMUAnthropicDefaultBaseURL = @"https://api.anthropic.com";
+
+// Construct the messages endpoint URL from the configured base. Empty /
+// missing → official api.anthropic.com. We accept whatever shape the user
+// pastes (host root, host with /v1, full /v1/messages path) so a custom
+// proxy like https://anthropic.my-gateway.com or
 // https://my-gateway/anthropic/v1 both work without surprise.
-static NSString *YTMUAnthropicMessagesURL(void) {
-    NSString *raw = YTMUSettingsString(@"translationBaseUrl_anthropic",
-                                                @"https://api.anthropic.com");
-    NSString *trimmed = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+static NSString *YTMUAnthropicMessagesURL(NSString *raw) {
+    NSString *trimmed = [raw ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     while ([trimmed hasSuffix:@"/"]) trimmed = [trimmed substringToIndex:trimmed.length - 1];
-    if (!trimmed.length) trimmed = @"https://api.anthropic.com";
+    if (!trimmed.length) trimmed = YTMUAnthropicDefaultBaseURL;
     if ([trimmed hasSuffix:@"/v1/messages"]) return trimmed;
     if ([trimmed hasSuffix:@"/messages"]) return trimmed;
     if ([trimmed hasSuffix:@"/v1"]) return [trimmed stringByAppendingString:@"/messages"];
@@ -38,7 +38,7 @@ static NSError *YTMUAnthropicError(YTMUTranslationErrorCode code, NSString *mess
 // of as unparseable JSON. `outError` is also set for an explicit
 // `event: error` payload, so the caller can surface it the same way a
 // non-2xx HTTP status is surfaced.
-static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSError **outError) {
+static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSInteger maxTokens, NSError **outError) {
     NSMutableString *accumulated = [NSMutableString string];
     __block NSError *error = nil;
     YTMUSSEEnumerateJSONEvents(data, ^(NSDictionary *json) {
@@ -65,7 +65,10 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSError **outError) {
             NSString *stop = [stopValue isKindOfClass:[NSString class]] ? stopValue : @"";
             if (error) return;
             if ([stop isEqualToString:@"max_tokens"]) {
-                error = YTMUAnthropicError(YTMUTranslationErrorTruncated, @"Claude stopped at its output token limit before finishing");
+                // No text at all: the budget went on (hidden) thinking.
+                error = YTMUAnthropicError(YTMUTranslationErrorTruncated, accumulated.length
+                    ? @"Claude stopped at its output token limit before finishing"
+                    : [NSString stringWithFormat:@"The model used its whole %ld-token output limit before answering (reasoning took it all)", (long)maxTokens]);
             } else if ([stop isEqualToString:@"refusal"]) {
                 error = YTMUAnthropicError(YTMUTranslationErrorContentBlocked, @"Claude declined to answer this request");
             }
@@ -93,6 +96,15 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSError **outError) {
     return YTMUSettingsString(@"translationModel_anthropic", YTMUTranslationDefaultModelForProvider(YTMUTranslationProviderAnthropic));
 }
 
+- (YTMULLMEndpoint *)settingsEndpoint {
+    YTMULLMEndpoint *endpoint = [[YTMULLMEndpoint alloc] init];
+    endpoint.baseURL = YTMUSettingsString(@"translationBaseUrl_anthropic", YTMUAnthropicDefaultBaseURL);
+    endpoint.apiKey = YTMUSettingsString(@"translationApiKey_anthropic", @"");
+    endpoint.model = [self modelIdentifier];
+    endpoint.label = @"Anthropic API";
+    return endpoint;
+}
+
 // The one request path. Newer Claude models reject the assistant-prefill
 // trick that used to seed `{` (HTTP 400 "This model does not support
 // assistant message prefill") and `temperature` (HTTP 400 "temperature is
@@ -105,34 +117,38 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSError **outError) {
 // non-streaming budget was cut close on long songs).
 - (void)sendSystem:(NSString *)system
               user:(NSString *)user
+          endpoint:(YTMULLMEndpoint *)endpoint
         completion:(void (^)(NSString *_Nullable text, NSError *_Nullable error))completion {
-    NSString *apiKey = YTMUSettingsString(@"translationApiKey_anthropic", @"");
-    NSDictionary *body = @{
-        @"model": [self modelIdentifier],
-        @"max_tokens": @8192,
+    NSInteger maxTokens = [endpoint outputTokensFor:8192];
+    NSMutableDictionary *body = [@{
+        @"model": endpoint.model ?: @"",
+        @"max_tokens": @(maxTokens),
         @"system": system ?: @"",
         @"messages": @[@{@"role": @"user", @"content": user ?: @""}],
         @"stream": @YES,
-    };
-    NSDictionary *headers = @{
-        @"x-api-key": apiKey,
+    } mutableCopy];
+    if (endpoint.disableThinking) body[@"thinking"] = @{@"type": @"disabled"};
+    NSMutableDictionary *headers = [@{
+        @"x-api-key": endpoint.apiKey ?: @"",
         @"anthropic-version": @"2023-06-01",
         @"Accept": @"text/event-stream",
-    };
-    YTMULLMPostJSON(YTMUAnthropicMessagesURL(), headers, body, 120.0, ^(NSData *data, NSInteger status, NSError *error) {
+    } mutableCopy];
+    if (endpoint.extraHeaders) [headers addEntriesFromDictionary:endpoint.extraHeaders];
+    NSString *label = endpoint.label;
+    YTMULLMPostJSON(YTMUAnthropicMessagesURL(endpoint.baseURL), headers, body, 120.0, ^(NSData *data, NSInteger status, NSError *error) {
         if (error) {
             completion(nil, error);
             return;
         }
         if (status < 200 || status >= 300) {
-            YTMUTranslationLog(@"anthropic failed status=%ld", (long)status);
-            completion(nil, YTMUTranslationHTTPError(@"Anthropic API", status, data, 300));
+            YTMUTranslationLog(@"%@ failed status=%ld model=%@", label, (long)status, endpoint.model);
+            completion(nil, YTMUTranslationHTTPError(label, status, data, 300));
             return;
         }
         NSError *streamError = nil;
-        NSString *text = YTMUAnthropicAccumulateSSE(data, &streamError);
+        NSString *text = YTMUAnthropicAccumulateSSE(data, maxTokens, &streamError);
         if (streamError) {
-            YTMUTranslationLog(@"anthropic stream error: %@", streamError.localizedDescription);
+            YTMUTranslationLog(@"%@ stream error: %@", label, streamError.localizedDescription);
             completion(nil, streamError);
             return;
         }
@@ -142,18 +158,24 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSError **outError) {
 
 - (void)translateRequest:(YTMUTranslationRequest *)request
               completion:(void (^)(NSArray<NSString *> * _Nullable, NSError * _Nullable))completion {
-    NSString *apiKey = YTMUSettingsString(@"translationApiKey_anthropic", @"");
-    NSString *model = [self modelIdentifier];
-    if (!apiKey.length) {
-        YTMUTranslationLog(@"anthropic skipped: missing API key model=%@", model.length ? model : @"<empty>");
-        completion(nil, YTMUAnthropicError(YTMUTranslationErrorMissingAPIKey, @"Anthropic API key is empty"));
+    [self translateRequest:request endpoint:[self settingsEndpoint] completion:completion];
+}
+
+- (void)translateRequest:(YTMUTranslationRequest *)request
+                endpoint:(YTMULLMEndpoint *)endpoint
+              completion:(void (^)(NSArray<NSString *> * _Nullable, NSError * _Nullable))completion {
+    NSString *model = endpoint.model;
+    if (!endpoint.apiKey.length) {
+        YTMUTranslationLog(@"%@ skipped: missing API key model=%@", endpoint.label, model.length ? model : @"<empty>");
+        completion(nil, YTMUAnthropicError(YTMUTranslationErrorMissingAPIKey, [NSString stringWithFormat:@"%@ key is empty", endpoint.label]));
         return;
     }
-    YTMUTranslationLog(@"anthropic start model=%@ lines=%lu", model, (unsigned long)request.lines.count);
+    YTMUTranslationLog(@"%@ start model=%@ lines=%lu", endpoint.label, model, (unsigned long)request.lines.count);
     NSUInteger expected = request.lines.count;
 
     [self sendSystem:[YTMUPromptBuilder systemPromptForRequest:request]
                 user:[YTMUPromptBuilder userPromptForRequest:request]
+            endpoint:endpoint
           completion:^(NSString *text, NSError *error) {
         if (error) {
             completion(nil, error);
@@ -165,12 +187,12 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSError **outError) {
             NSUInteger headLen = MIN((NSUInteger)80, text.length);
             NSString *head = headLen ? [text substringToIndex:headLen] : @"";
             NSString *tail = text.length > 80 ? [text substringFromIndex:text.length - 80] : @"";
-            YTMUTranslationLog(@"anthropic parse failed lines=%lu textLen=%lu head=%@ tail=%@",
-                               (unsigned long)expected, (unsigned long)text.length, head, tail);
-            completion(nil, YTMUAnthropicError(YTMUTranslationErrorParse, @"Could not parse JSON from Anthropic response"));
+            YTMUTranslationLog(@"%@ parse failed lines=%lu textLen=%lu head=%@ tail=%@",
+                               endpoint.label, (unsigned long)expected, (unsigned long)text.length, head, tail);
+            completion(nil, YTMUAnthropicError(YTMUTranslationErrorParse, [NSString stringWithFormat:@"Could not parse JSON from the %@ response", endpoint.label]));
             return;
         }
-        YTMUTranslationLog(@"anthropic success translatedLines=%lu", (unsigned long)parsed.count);
+        YTMUTranslationLog(@"%@ success translatedLines=%lu", endpoint.label, (unsigned long)parsed.count);
         completion(parsed, nil);
     }];
 }
@@ -181,20 +203,28 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSError **outError) {
                       userPrompt:(NSString *)userPrompt
                   expectJSONMode:(BOOL)expectJSONMode
                       completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion {
-    NSString *apiKey = YTMUSettingsString(@"translationApiKey_anthropic", @"");
-    if (!apiKey.length) {
-        completion(nil, YTMUAnthropicError(YTMUTranslationErrorMissingAPIKey, @"Anthropic API key is empty"));
+    [self completeWithSystemPrompt:systemPrompt userPrompt:userPrompt expectJSONMode:expectJSONMode
+                          endpoint:[self settingsEndpoint] completion:completion];
+}
+
+- (void)completeWithSystemPrompt:(NSString *)systemPrompt
+                      userPrompt:(NSString *)userPrompt
+                  expectJSONMode:(BOOL)expectJSONMode
+                        endpoint:(YTMULLMEndpoint *)endpoint
+                      completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion {
+    if (!endpoint.apiKey.length) {
+        completion(nil, YTMUAnthropicError(YTMUTranslationErrorMissingAPIKey, [NSString stringWithFormat:@"%@ key is empty", endpoint.label]));
         return;
     }
     // Callers parse the JSON themselves; `expectJSONMode` has no wire
     // equivalent on this API.
-    [self sendSystem:systemPrompt user:userPrompt completion:^(NSString *text, NSError *error) {
+    [self sendSystem:systemPrompt user:userPrompt endpoint:endpoint completion:^(NSString *text, NSError *error) {
         if (error) {
             completion(nil, error);
             return;
         }
         if (!text.length) {
-            completion(nil, YTMUAnthropicError(YTMUTranslationErrorEmptyResponse, @"Anthropic returned empty completion"));
+            completion(nil, YTMUAnthropicError(YTMUTranslationErrorEmptyResponse, [NSString stringWithFormat:@"%@ returned an empty completion", endpoint.label]));
             return;
         }
         completion(text, nil);

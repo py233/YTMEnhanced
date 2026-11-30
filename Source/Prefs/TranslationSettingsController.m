@@ -4,6 +4,7 @@
 #import "../Translation/YTMUTranslator.h"
 #import "../Translation/YTMUPromptBuilder.h"
 #import "../Translation/YTMUTranslationCache.h"
+#import "../Translation/Providers/YTMUOpenCodeProvider.h"
 #import "../Lyrics/YTMULyricsCache.h"
 #import "../Lyrics/YTMULyricsManager.h"
 #import "../Lyrics/YTMULyricsTitleNormalizer.h"
@@ -145,7 +146,7 @@
 
 - (NSString *)currentProvider {
     NSString *provider = [self stringSetting:@"translationProvider" fallback:YTMUTranslationProviderGoogle];
-    NSArray *valid = @[YTMUTranslationProviderGoogle, YTMUTranslationProviderAnthropic, YTMUTranslationProviderGemini, YTMUTranslationProviderOpenAI];
+    NSArray *valid = @[YTMUTranslationProviderGoogle, YTMUTranslationProviderAnthropic, YTMUTranslationProviderGemini, YTMUTranslationProviderOpenAI, YTMUTranslationProviderOpenCode];
     return [valid containsObject:provider] ? provider : YTMUTranslationProviderGoogle;
 }
 
@@ -155,6 +156,14 @@
         @{@"key": YTMUTranslationProviderAnthropic, @"title": LOC(@"PROVIDER_ANTHROPIC")},
         @{@"key": YTMUTranslationProviderGemini, @"title": LOC(@"PROVIDER_GEMINI")},
         @{@"key": YTMUTranslationProviderOpenAI, @"title": LOC(@"PROVIDER_OPENAI")},
+        @{@"key": YTMUTranslationProviderOpenCode, @"title": LOC(@"PROVIDER_OPENCODE")},
+    ];
+}
+
+- (NSArray<NSDictionary *> *)openCodePlanOptions {
+    return @[
+        @{@"key": YTMUOpenCodePlanGo, @"title": LOC(@"OPENCODE_PLAN_GO")},
+        @{@"key": YTMUOpenCodePlanZen, @"title": LOC(@"OPENCODE_PLAN_ZEN")},
     ];
 }
 
@@ -216,6 +225,10 @@
         [rows addObject:@{@"title": LOC(@"TRANSLATION_BASE_URL"), @"key": @"translationBaseUrl_anthropic", @"secure": @(NO), @"fallback": @"https://api.anthropic.com"}];
     } else if ([provider isEqualToString:YTMUTranslationProviderGemini]) {
         [rows addObject:@{@"title": LOC(@"TRANSLATION_BASE_URL"), @"key": @"translationBaseUrl_gemini", @"secure": @(NO), @"fallback": @"https://generativelanguage.googleapis.com"}];
+    } else if ([provider isEqualToString:YTMUTranslationProviderOpenCode]) {
+        // No base URL: the plan picks the gateway, and the model catalog
+        // picks each model's API under it.
+        [rows addObject:@{@"title": LOC(@"TRANSLATION_OPENCODE_PLAN"), @"key": @"translationOpenCodePlan", @"type": @"plan"}];
     }
     // Availability test button: fires a one-shot completion with the
     // current key/model/baseURL through the real provider path and
@@ -347,6 +360,10 @@
             cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
             return cell;
         }
+        if ([row[@"type"] isEqualToString:@"plan"]) {
+            NSString *plan = [self stringSetting:row[@"key"] fallback:YTMUOpenCodePlanGo];
+            return [self choiceCellWithTitle:row[@"title"] detail:[self titleForKey:plan inOptions:[self openCodePlanOptions] fallback:plan]];
+        }
         if ([row[@"type"] isEqualToString:@"test"]) {
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"modelTestCell"];
             cell.textLabel.text = LOC(@"TRANSLATION_TEST_MODEL");
@@ -391,7 +408,7 @@
     if (indexPath.section == 4) {
         if (indexPath.row >= (NSInteger)[self providerConfigRows].count) return NO;
         NSString *type = [self providerConfigRows][indexPath.row][@"type"];
-        return [type isEqualToString:@"model"] || [type isEqualToString:@"test"];
+        return [type isEqualToString:@"model"] || [type isEqualToString:@"test"] || [type isEqualToString:@"plan"];
     }
     return indexPath.section == 1 || indexPath.section == 3 || indexPath.section == 6;
 }
@@ -412,6 +429,11 @@
                 [self showModelPickerForRow:rows[indexPath.row] atIndexPath:indexPath];
             } else if ([type isEqualToString:@"test"]) {
                 [self runModelTestAtIndexPath:indexPath];
+            } else if ([type isEqualToString:@"plan"]) {
+                [self showOptionPickerWithTitle:rows[indexPath.row][@"title"]
+                                            key:rows[indexPath.row][@"key"]
+                                        options:[self openCodePlanOptions]
+                                 reloadSections:[NSIndexSet indexSetWithIndex:4]];
             }
         }
     } else if (indexPath.section == 6) {
@@ -552,8 +574,14 @@
 // other relays) → {baseURL}/models, Bearer auth, `.data[].id`.
 // Anthropic → {baseURL}/v1/models, x-api-key, `.data[].id`. Gemini →
 // {baseURL}/v1beta/models?key=, `.models[].name` (strip "models/",
-// keep only generateContent-capable). Completion runs on the main queue.
+// keep only generateContent-capable). OpenCode → the plan's public
+// catalog, chat models it serves to other apps (no key needed).
+// Completion runs on the main queue.
 - (void)fetchModelsForProvider:(NSString *)provider completion:(void (^)(NSArray<NSString *> *models, NSError *error))completion {
+    if ([provider isEqualToString:YTMUTranslationProviderOpenCode]) {
+        [[[YTMUOpenCodeProvider alloc] init] fetchCallableModelsFresh:YES completion:completion];
+        return;
+    }
     NSString *key = [self stringSetting:[@"translationApiKey_" stringByAppendingString:provider] fallback:@""];
     void (^finish)(NSArray *, NSError *) = ^(NSArray *models, NSError *error) {
         dispatch_async(dispatch_get_main_queue(), ^{ completion(models, error); });

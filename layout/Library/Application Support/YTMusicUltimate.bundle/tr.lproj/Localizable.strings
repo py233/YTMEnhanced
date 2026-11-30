@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "OpenAI uyumlu";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "Plan";
+"OPENCODE_PLAN_GO" = "Go aboneliği";
+"OPENCODE_PLAN_ZEN" = "Zen (kullandıkça öde)";
 "SYNCED_LYRICS" = "Senkronize şarkı sözleri katmanı";
 "LYRICS_SOURCE" = "Sözlerin kaynağı";
 "LYRICS_SOURCE_AUTO" = "Otomatik";

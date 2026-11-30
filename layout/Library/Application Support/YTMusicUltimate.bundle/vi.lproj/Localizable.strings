@@ -114,6 +114,10 @@
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
 "PROVIDER_OPENAI" = "Tương thích OpenAI";
+"PROVIDER_OPENCODE" = "OpenCode";
+"TRANSLATION_OPENCODE_PLAN" = "Gói";
+"OPENCODE_PLAN_GO" = "Gói đăng ký Go";
+"OPENCODE_PLAN_ZEN" = "Zen (trả theo mức dùng)";
 "SYNCED_LYRICS" = "Lớp phủ lời bài hát đồng bộ";
 "LYRICS_SOURCE" = "Nguồn lời bài hát";
 "LYRICS_SOURCE_AUTO" = "Tự động";

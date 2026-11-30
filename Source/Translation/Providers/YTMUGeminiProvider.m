@@ -5,8 +5,8 @@
 
 static NSString *const YTMUGeminiDefaultBaseURL = @"https://generativelanguage.googleapis.com";
 
-// The streamGenerateContent endpoint from the user-configured base. Empty
-// / missing → official generativelanguage.googleapis.com. We accept either
+// The streamGenerateContent endpoint from the configured base. Empty /
+// missing → official generativelanguage.googleapis.com. We accept either
 // a bare host (https://gemini.my-gateway.com) or one already pointing at
 // the v1beta root. The API key travels in the x-goog-api-key header,
 // never in the URL, so it cannot end up in logs, proxy access logs or
@@ -14,9 +14,8 @@ static NSString *const YTMUGeminiDefaultBaseURL = @"https://generativelanguage.g
 // timeout reset alive through long generations, like the other two
 // providers; a gateway that answers with a plain JSON body instead of
 // events is still understood (see YTMUGeminiCollect).
-static NSString *YTMUGeminiStreamURL(NSString *model) {
-    NSString *raw = YTMUSettingsString(@"translationBaseUrl_gemini", YTMUGeminiDefaultBaseURL);
-    NSString *trimmed = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+static NSString *YTMUGeminiStreamURL(NSString *raw, NSString *model) {
+    NSString *trimmed = [raw ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     while ([trimmed hasSuffix:@"/"]) trimmed = [trimmed substringToIndex:trimmed.length - 1];
     if (!trimmed.length) trimmed = YTMUGeminiDefaultBaseURL;
     NSString *root = [trimmed hasSuffix:@"/v1beta"] ? [trimmed substringToIndex:trimmed.length - 7] : trimmed;
@@ -104,6 +103,24 @@ static NSString *YTMUGeminiTextFromResponse(NSData *data, NSError **outError) {
     return YTMUSettingsString(@"translationModel_gemini", YTMUTranslationDefaultModelForProvider(YTMUTranslationProviderGemini));
 }
 
+- (YTMULLMEndpoint *)settingsEndpoint {
+    YTMULLMEndpoint *endpoint = [[YTMULLMEndpoint alloc] init];
+    endpoint.baseURL = YTMUSettingsString(@"translationBaseUrl_gemini", YTMUGeminiDefaultBaseURL);
+    endpoint.apiKey = YTMUSettingsString(@"translationApiKey_gemini", @"");
+    endpoint.model = [self modelIdentifier];
+    endpoint.label = @"Gemini API";
+    return endpoint;
+}
+
+// temperature / JSON mime type, minus what the endpoint says the model
+// does not take.
+- (NSDictionary *)generationConfigWithTemperature:(double)temperature json:(BOOL)json endpoint:(YTMULLMEndpoint *)endpoint {
+    NSMutableDictionary *config = [NSMutableDictionary dictionary];
+    if (!endpoint.omitTemperature) config[@"temperature"] = @(temperature);
+    if (json && !endpoint.jsonModeUnsupported) config[@"responseMimeType"] = @"application/json";
+    return config;
+}
+
 - (NSDictionary *)bodyForSystem:(NSString *)system user:(NSString *)user generationConfig:(NSDictionary *)generationConfig {
     return @{
         @"systemInstruction": @{
@@ -121,25 +138,26 @@ static NSString *YTMUGeminiTextFromResponse(NSData *data, NSError **outError) {
 }
 
 - (void)postBody:(NSDictionary *)body
-          apiKey:(NSString *)apiKey
-           model:(NSString *)model
+        endpoint:(YTMULLMEndpoint *)endpoint
          timeout:(NSTimeInterval)timeout
       completion:(void (^)(NSString *_Nullable text, NSError *_Nullable error))completion {
-    NSDictionary *headers = @{@"x-goog-api-key": apiKey, @"Accept": @"text/event-stream"};
-    YTMULLMPostJSON(YTMUGeminiStreamURL(model), headers, body, timeout, ^(NSData *data, NSInteger status, NSError *error) {
+    NSMutableDictionary *headers = [@{@"x-goog-api-key": endpoint.apiKey ?: @"", @"Accept": @"text/event-stream"} mutableCopy];
+    if (endpoint.extraHeaders) [headers addEntriesFromDictionary:endpoint.extraHeaders];
+    NSString *label = endpoint.label;
+    YTMULLMPostJSON(YTMUGeminiStreamURL(endpoint.baseURL, endpoint.model), headers, body, timeout, ^(NSData *data, NSInteger status, NSError *error) {
         if (error) {
             completion(nil, error);
             return;
         }
         if (status < 200 || status >= 300) {
-            YTMUTranslationLog(@"gemini failed status=%ld", (long)status);
-            completion(nil, YTMUTranslationHTTPError(@"Gemini API", status, data, 300));
+            YTMUTranslationLog(@"%@ failed status=%ld model=%@", label, (long)status, endpoint.model);
+            completion(nil, YTMUTranslationHTTPError(label, status, data, 300));
             return;
         }
         NSError *collectError = nil;
         NSString *text = YTMUGeminiTextFromResponse(data, &collectError);
         if (collectError) {
-            YTMUTranslationLog(@"gemini refused: %@", collectError.localizedDescription);
+            YTMUTranslationLog(@"%@ refused: %@", label, collectError.localizedDescription);
             completion(nil, collectError);
             return;
         }
@@ -149,31 +167,36 @@ static NSString *YTMUGeminiTextFromResponse(NSData *data, NSError **outError) {
 
 - (void)translateRequest:(YTMUTranslationRequest *)request
               completion:(void (^)(NSArray<NSString *> * _Nullable, NSError * _Nullable))completion {
-    NSString *apiKey = YTMUSettingsString(@"translationApiKey_gemini", @"");
-    NSString *model = [self modelIdentifier];
-    if (!apiKey.length) {
-        YTMUTranslationLog(@"gemini skipped: missing API key model=%@", model.length ? model : @"<empty>");
-        completion(nil, YTMUGeminiError(YTMUTranslationErrorMissingAPIKey, @"Gemini API key is empty"));
+    [self translateRequest:request endpoint:[self settingsEndpoint] completion:completion];
+}
+
+- (void)translateRequest:(YTMUTranslationRequest *)request
+                endpoint:(YTMULLMEndpoint *)endpoint
+              completion:(void (^)(NSArray<NSString *> * _Nullable, NSError * _Nullable))completion {
+    NSString *model = endpoint.model;
+    if (!endpoint.apiKey.length) {
+        YTMUTranslationLog(@"%@ skipped: missing API key model=%@", endpoint.label, model.length ? model : @"<empty>");
+        completion(nil, YTMUGeminiError(YTMUTranslationErrorMissingAPIKey, [NSString stringWithFormat:@"%@ key is empty", endpoint.label]));
         return;
     }
-    YTMUTranslationLog(@"gemini start model=%@ lines=%lu", model, (unsigned long)request.lines.count);
+    YTMUTranslationLog(@"%@ start model=%@ lines=%lu", endpoint.label, model, (unsigned long)request.lines.count);
 
     NSDictionary *body = [self bodyForSystem:[YTMUPromptBuilder systemPromptForRequest:request]
                                         user:[YTMUPromptBuilder userPromptForRequest:request]
-                            generationConfig:@{@"temperature": @0.3, @"responseMimeType": @"application/json"}];
+                            generationConfig:[self generationConfigWithTemperature:0.3 json:YES endpoint:endpoint]];
     NSUInteger expected = request.lines.count;
-    [self postBody:body apiKey:apiKey model:model timeout:120.0 completion:^(NSString *text, NSError *error) {
+    [self postBody:body endpoint:endpoint timeout:120.0 completion:^(NSString *text, NSError *error) {
         if (error) {
             completion(nil, error);
             return;
         }
         NSArray *parsed = [YTMUPromptBuilder parseLinesFromJSON:text expected:expected];
         if (!parsed) {
-            YTMUTranslationLog(@"gemini parse failed lines=%lu", (unsigned long)expected);
-            completion(nil, YTMUGeminiError(YTMUTranslationErrorParse, @"Could not parse JSON from Gemini response"));
+            YTMUTranslationLog(@"%@ parse failed lines=%lu", endpoint.label, (unsigned long)expected);
+            completion(nil, YTMUGeminiError(YTMUTranslationErrorParse, [NSString stringWithFormat:@"Could not parse JSON from the %@ response", endpoint.label]));
             return;
         }
-        YTMUTranslationLog(@"gemini success translatedLines=%lu", (unsigned long)parsed.count);
+        YTMUTranslationLog(@"%@ success translatedLines=%lu", endpoint.label, (unsigned long)parsed.count);
         completion(parsed, nil);
     }];
 }
@@ -184,23 +207,29 @@ static NSString *YTMUGeminiTextFromResponse(NSData *data, NSError **outError) {
                       userPrompt:(NSString *)userPrompt
                   expectJSONMode:(BOOL)expectJSONMode
                       completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion {
-    NSString *apiKey = YTMUSettingsString(@"translationApiKey_gemini", @"");
-    NSString *model = [self modelIdentifier];
-    if (!apiKey.length) {
-        completion(nil, YTMUGeminiError(YTMUTranslationErrorMissingAPIKey, @"Gemini API key is empty"));
+    [self completeWithSystemPrompt:systemPrompt userPrompt:userPrompt expectJSONMode:expectJSONMode
+                          endpoint:[self settingsEndpoint] completion:completion];
+}
+
+- (void)completeWithSystemPrompt:(NSString *)systemPrompt
+                      userPrompt:(NSString *)userPrompt
+                  expectJSONMode:(BOOL)expectJSONMode
+                        endpoint:(YTMULLMEndpoint *)endpoint
+                      completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion {
+    if (!endpoint.apiKey.length) {
+        completion(nil, YTMUGeminiError(YTMUTranslationErrorMissingAPIKey, [NSString stringWithFormat:@"%@ key is empty", endpoint.label]));
         return;
     }
 
-    NSMutableDictionary *generationConfig = [@{@"temperature": @0.2} mutableCopy];
-    if (expectJSONMode) generationConfig[@"responseMimeType"] = @"application/json";
-    NSDictionary *body = [self bodyForSystem:systemPrompt user:userPrompt generationConfig:generationConfig];
-    [self postBody:body apiKey:apiKey model:model timeout:60.0 completion:^(NSString *text, NSError *error) {
+    NSDictionary *body = [self bodyForSystem:systemPrompt user:userPrompt
+                            generationConfig:[self generationConfigWithTemperature:0.2 json:expectJSONMode endpoint:endpoint]];
+    [self postBody:body endpoint:endpoint timeout:60.0 completion:^(NSString *text, NSError *error) {
         if (error) {
             completion(nil, error);
             return;
         }
         if (!text.length) {
-            completion(nil, YTMUGeminiError(YTMUTranslationErrorEmptyResponse, @"Gemini returned empty completion"));
+            completion(nil, YTMUGeminiError(YTMUTranslationErrorEmptyResponse, [NSString stringWithFormat:@"%@ returned an empty completion", endpoint.label]));
             return;
         }
         completion(text, nil);
