@@ -73,6 +73,9 @@ static BOOL isLowContrast() {
 - (UIColor *)overlayButtonColor { return isOLEDTheme() ? [UIColor blackColor] : %orig; }
 - (UIColor *)overlayErrorBackgroundColor { return isOLEDTheme() ? [UIColor blackColor] : %orig; }
 - (UIColor *)AVSwitchBackgroundColor { return isOLEDTheme() ? [UIColor blackColor] : %orig; }
+// 9.47 split the switch background into dark and light variants.
+- (UIColor *)AVSwitchBackgroundDarkColor { return isOLEDTheme() ? [UIColor blackColor] : %orig; }
+- (UIColor *)AVSwitchBackgroundLightColor { return isOLEDTheme() ? [UIColor blackColor] : %orig; }
 - (UIColor *)AVSwitchActiveModeColor { return isOLEDTheme() ? [[UIColor whiteColor] colorWithAlphaComponent:0.1] : %orig; }
 - (UIColor *)queueBackgroundColor { return isOLEDTheme() ? [UIColor blackColor] : %orig; }
 - (UIColor *)queueCurrentlyPlayingColor { return isOLEDTheme() ? [[UIColor whiteColor] colorWithAlphaComponent:0.1] : %orig; }

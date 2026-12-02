@@ -25,6 +25,11 @@
 - Local IPA injection: `THEOS=/path/to/theos scripts/build_sideload_ipa.sh <decrypted.ipa> [output.ipa] [display-name] [bundle-id]`
 - `scripts/build_sideload_ipa.sh` requires `cyan`; install with `brew install pipx` then `pipx install --force https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip`.
 - The local IPA script defaults `THEOS` to `$HOME/theos`; pass `THEOS=/path/to/theos` unless that path exists.
+- After moving to a new base IPA, run `python3 scripts/hook_drift.py <old.ipa> <new.ipa>`. It reads both apps' Objective-C metadata and reports:
+  - every `%hook` method that resolved on the old app but no longer does, together with the classes that implement that selector now;
+  - KVC keys that disappeared.
+
+  The usual cause is a class renamed to `…Impl`. Fix it by hooking the new class next to the old hook, and keep the old one for older app builds; the script then lists the pair as covered. A method the hooked class only inherits from UIKit shows up as lost, but Substrate still hooks it.
 
 ## Toolchain Notes
 

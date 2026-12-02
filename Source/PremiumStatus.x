@@ -106,6 +106,19 @@
 }
 %end
 
+// 9.47 renamed the class to …Impl; the hook above stays for older app builds.
+%hook YTInterstitialPromoViewControllerImpl
+- (void)showInterstitialPromo:(id)arg1 interstitialParentResponder:(id)arg2 {
+    if (!YTMU(@"YTMUltimateIsEnabled")) %orig;
+}
+- (id)interstitialPromoView {
+    return YTMU(@"YTMUltimateIsEnabled") ? nil : %orig;
+}
+- (void)showInterstitialPromo:(id)arg1 enableClientImpressionThrottling:(BOOL)arg2 interstitialParentResponder:(id)arg3 {
+    if (!YTMU(@"YTMUltimateIsEnabled")) %orig;
+}
+%end
+
 %hook YTShareMainView
 - (BOOL)shouldShowPromo {
     return YTMU(@"YTMUltimateIsEnabled") ? NO : %orig;
@@ -206,6 +219,19 @@
 %end
 
 %hook YTPlayerPromoController
+- (void)showBackgroundabilityUpsell {
+    if (!YTMU(@"YTMUltimateIsEnabled")) %orig;
+}
+- (void)showBackgroundOnboardingHint {
+    if (!YTMU(@"YTMUltimateIsEnabled")) %orig;
+}
+- (void)showPipOnboardingHint {
+    if (!YTMU(@"YTMUltimateIsEnabled")) %orig;
+}
+%end
+
+// 9.47 renamed the class to …Impl; the hook above stays for older app builds.
+%hook YTPlayerPromoControllerImpl
 - (void)showBackgroundabilityUpsell {
     if (!YTMU(@"YTMUltimateIsEnabled")) %orig;
 }

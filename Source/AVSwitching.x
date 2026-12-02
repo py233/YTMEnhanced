@@ -193,7 +193,19 @@
 %end
 
 %hook YTColdConfig
-- (BOOL)iosEnableHighQualityAudioAppSettingsPremiumUpsell { 
+- (BOOL)iosEnableHighQualityAudioAppSettingsPremiumUpsell {
+    return YTMU(@"YTMUltimateIsEnabled") ? NO : %orig;
+}
+// 9.47 dropped -[YTQueueController isAudioVideoModeSupportedForVideo:] and
+// gates the switcher on this server flag instead: with it on, a track the
+// server marks audio-only gets no switcher.
+- (BOOL)musicPlaybackClientConfigDisableAvSwitcherWhenPlayAudioOnlyTrue {
+    return YTMU(@"YTMUltimateIsEnabled") ? NO : %orig;
+}
+%end
+
+%hook YTColdConfigMusicPlaybackClientConfigImpl
+- (BOOL)disableAvSwitcherWhenPlayAudioOnlyTrue {
     return YTMU(@"YTMUltimateIsEnabled") ? NO : %orig;
 }
 %end

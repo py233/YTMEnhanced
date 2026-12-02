@@ -11,6 +11,14 @@ static BOOL removeAds(void) {
 }
 %end
 
+// 9.47 renamed the decorator to …Impl and added the service type; the hook
+// above stays for older app builds.
+%hook YTAdsInnerTubeContextDecoratorImpl
+- (void)decorateContext:(id)context serviceType:(NSInteger)serviceType {
+    if (!removeAds()) %orig;
+}
+%end
+
 %hook YTDataUtils
 - (id)spamSignalsDictionary {
     return removeAds() ? nil : %orig;
