@@ -12,6 +12,7 @@
 #import "Lyrics/YTMULyricsPanelSupport.h"
 #import "Lyrics/YTMULyricsTabOverlayView.h"
 #import "Lyrics/YTMULyricsPanelViewController.h"
+#import "Lyrics/YTMULyricsNowPlayingControlsView.h"
 #import "Utils/YTMUKVC.h"
 #import "Utils/YTMUSettings.h"
 
@@ -504,6 +505,14 @@ static CFAbsoluteTime gChipVerdictAt;
     %orig;
 }
 
+// The app calls this whenever the player starts or stops, whatever caused
+// it; the lyrics panel's play button follows it from here instead of
+// polling -isPlaying once a second.
+- (void)setPlaying:(BOOL)playing {
+    %orig;
+    YTMULyricsNoteAppPlaying(self, playing);
+}
+
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
     [self ytmu_updateLyricsEntryButton];
@@ -865,9 +874,30 @@ static CFAbsoluteTime gChipVerdictAt;
 
     YTMULyricsPanelViewController *controller = [[YTMULyricsPanelViewController alloc] init];
     controller.playerViewController = YTMULyricsPagePlayerFromCandidate(self) ?: [YTMULyricsPlaybackState sharedState].playerViewController;
+    // Play / pause / skip in the wide layout go through the app's own
+    // now-playing controller, which is this one.
+    controller.nowPlayingViewController = self;
     controller.modalPresentationStyle = UIModalPresentationFullScreen;
     [presenter presentViewController:controller animated:YES completion:nil];
     YTMULyricsLog(@"lyrics panel presented from=%@", NSStringFromClass([presenter class]));
+}
+
+%end
+
+// Play / pause from outside the app's screens (a keyboard's media key,
+// Control Center, headphones) all arrive here from the MPRemoteCommandCenter
+// targets set up in -setupLockScreenControls: 100 play, 101 pause, 103
+// toggle (UIEventSubtypeRemoteControl…). The lyrics panel shows the command
+// at once; -setPlaying: above confirms it once the player has changed.
+// Posted before the app acts, so a toggle is worked out from the state
+// that is being toggled.
+%hook YTMWatchViewController
+
+- (void)handleRemoteControlEvent:(NSInteger)event {
+    if (event == 100) YTMULyricsNotePlayCommand(YTMULyricsPlayCommandPlay);
+    else if (event == 101) YTMULyricsNotePlayCommand(YTMULyricsPlayCommandPause);
+    else if (event == 103) YTMULyricsNotePlayCommand(YTMULyricsPlayCommandToggle);
+    %orig;
 }
 
 %end

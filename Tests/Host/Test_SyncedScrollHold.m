@@ -196,3 +196,58 @@ YTMU_TEST(ScrollHold_songRebuildForgetsTheHold) {
                 "new song should follow immediately, hold must not survive the rebuild (offset %.1f)", scroller.contentOffset.y);
     HoldTearDown(view, window);
 }
+
+// Rotating, entering / leaving lyrics-only mode or switching layout resizes
+// the view and re-wraps long lines. The current line has to end up back at
+// the follow anchor without waiting for the next line change — also when
+// playback is paused, and also when the resize happened during a hold.
+static void HoldInstallLongLines(NSUInteger count) {
+    YTMULyricsResult *result = [[YTMULyricsResult alloc] init];
+    result.sourceName = @"Hold";
+    result.title = @"Long Lines";
+    result.artists = @[@"Artist"];
+    NSMutableArray *lines = [NSMutableArray array];
+    for (NSUInteger i = 0; i < count; i++) {
+        NSString *text = [NSString stringWithFormat:@"Line %lu goes on for long enough that it wraps on a narrow screen but not on a wide one", (unsigned long)i];
+        [lines addObject:[YTMULyricLine lineWithTime:@"" timeInMs:(NSTimeInterval)(i * 1000) durationMs:1000 text:text]];
+    }
+    result.lines = lines;
+    YTMULyricsManager *m = [YTMULyricsManager sharedManager];
+    [m setValue:result forKey:@"currentResult"];
+    [m setValue:@(YTMULyricsFetchStateDone) forKey:@"state"];
+    [m setValue:@"hold-long" forKey:@"activeVideoId"];
+}
+
+YTMU_TEST(ScrollHold_resizeRecentresTheCurrentLine) {
+    UIWindow *window = nil;
+    YTMUSyncedLyricsView *view = HoldSetUp(&window);
+    view.fadesEdges = YES;
+    view.followAnchor = 0.38;
+    HoldInstallLongLines(30);
+    PlayAtMs(15500);   // line 15, then "paused" there
+    [[NSNotificationCenter defaultCenter] postNotificationName:YTMULyricsDidUpdateNotification object:nil];
+    YTMU_ASSERT(YTMUTestWaitUntil(3, ^BOOL{ return ActiveIndex(view) == 15; }), "line 15 never active");
+    HoldSpin(0.6);
+
+    for (NSValue *frame in @[[NSValue valueWithCGRect:CGRectMake(0, 0, 900, 700)], [NSValue valueWithCGRect:CGRectMake(0, 0, 300, 820)],
+                             [NSValue valueWithCGRect:CGRectMake(0, 0, 700, 500)]]) {
+        view.frame = frame.CGRectValue;
+        [view layoutIfNeeded];
+        YTMU_ASSERT(YTMUTestWaitUntil(2, ^BOOL{
+            return fabs(Scroller(view).contentOffset.y - [view followOffsetForLineAtIndex:15].y) < 2;
+        }), "after resizing to %@ the current line is off its place (offset %.1f, expected %.1f)",
+            NSStringFromCGRect(frame.CGRectValue), Scroller(view).contentOffset.y, [view followOffsetForLineAtIndex:15].y);
+    }
+
+    // Resized while the user is reading elsewhere: put back once the hold lifts.
+    UIScrollView *scroller = Scroller(view);
+    [view scrollViewWillBeginDragging:scroller];
+    scroller.contentOffset = CGPointMake(0, 0);
+    [view scrollViewDidEndDragging:scroller willDecelerate:NO];
+    view.frame = CGRectMake(0, 0, 420, 760);
+    [view layoutIfNeeded];
+    YTMU_ASSERT(YTMUTestWaitUntil(3, ^BOOL{
+        return fabs(Scroller(view).contentOffset.y - [view followOffsetForLineAtIndex:15].y) < 2;
+    }), "after a resize during a hold the current line never came back (offset %.1f)", Scroller(view).contentOffset.y);
+    HoldTearDown(view, window);
+}

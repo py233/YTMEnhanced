@@ -1,4 +1,5 @@
 #import "YTMULyricsManager.h"
+#import "YTMULyricsWideLayout.h"
 #import "YTMULyricsCache.h"
 #import "YTMULyricsTextProcessor.h"
 #import "YTMULyricsTitleNormalizer.h"
@@ -46,6 +47,12 @@ static NSString *YTMULyricsManagerLocalized(NSString *key, NSString *fallback) {
 // only. Logged when a lookup is exhausted so a broken reverse-engineered
 // endpoint is obvious from the log instead of looking like "no lyrics".
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSMutableDictionary *> *providerHealth;
+// The translation that was on screen when translation was switched off,
+// with what it was for ("videoId|source|lines"), so switching it back on
+// shows it again at once.
+@property (nonatomic, copy) NSArray<NSString *> *stashedTranslatedLines;
+@property (nonatomic, copy) NSString *stashedTranslationAttribution;
+@property (nonatomic, copy) NSString *stashedTranslationKey;
 @end
 
 // Result of a single provider pass. provider/result are set together
@@ -205,6 +212,34 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
     if ([key isEqualToString:@"lyricsTimingOffsetMs"]) {
         return;
     }
+    // How the lyrics panel is arranged on a large screen changes nothing
+    // about which lyrics are shown; the panel restyles itself.
+    NSSet *panelLayoutKeys = [NSSet setWithObjects:
+                              YTMULyricsWideLayoutKey,
+                              YTMULyricsWideAlignmentKey,
+                              YTMULyricsWideBackgroundKey,
+                              YTMULyricsWideControlsKey,
+                              YTMULyricsWideImmersiveKey,
+                              YTMULyricsKeepScreenOnKey,
+                              nil];
+    if ([panelLayoutKeys containsObject:key]) {
+        return;
+    }
+
+    // Showing or hiding the translation / romanization changes how the
+    // lyrics on screen are dressed, not which lyrics they are: decorate the
+    // current result instead of searching every provider again (which is
+    // what made the translate button take a second or two).
+    if (([key isEqualToString:@"lyricsTranslationEnabled"] || [key isEqualToString:@"lyricsRomanization"]) &&
+        [self isLyricsEnabled] && [self canRedecorateCurrentResult]) {
+        if ([key isEqualToString:@"lyricsTranslationEnabled"]) {
+            [self applyTranslationToggle];
+        } else {
+            [self notify];
+            [self fetchRomanizationIfNeededForInfo:self.lastSearchInfo generation:self.requestGeneration];
+        }
+        return;
+    }
 
     NSSet *visualKeys = [NSSet setWithObjects:
                          @"lyricsLineEffect",
@@ -231,6 +266,46 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
     } else {
         [self notify];
     }
+}
+
+// The lyrics on screen are the finished answer for the song last asked
+// about, so they can be re-dressed in place.
+- (BOOL)canRedecorateCurrentResult {
+    if (self.state != YTMULyricsFetchStateDone || !self.currentResult.hasText) return NO;
+    // The translation and romanization completions check the video id, so
+    // a title-only lookup takes the full refresh as before.
+    NSString *videoId = self.lastSearchInfo.videoId;
+    return videoId.length > 0 && [videoId isEqualToString:self.activeVideoId ?: @""];
+}
+
+- (NSString *)translationStashKey {
+    return [NSString stringWithFormat:@"%@|%@|%lu",
+            self.activeVideoId ?: @"",
+            self.currentResult.sourceName ?: @"",
+            (unsigned long)self.currentResult.lineTexts.count];
+}
+
+- (void)applyTranslationToggle {
+    if (![self translationEnabled]) {
+        if (self.translatedLines.count) {
+            self.stashedTranslatedLines = self.translatedLines;
+            self.stashedTranslationAttribution = self.translationAttribution;
+            self.stashedTranslationKey = [self translationStashKey];
+        }
+        self.translatedLines = @[];
+        self.translationAttribution = @"";
+        YTMULyricsLog(@"translation hidden in place videoId=%@", self.activeVideoId);
+        [self notify];
+        return;
+    }
+    if (self.stashedTranslatedLines.count && [self.stashedTranslationKey isEqualToString:[self translationStashKey]]) {
+        self.translatedLines = self.stashedTranslatedLines;
+        self.translationAttribution = self.stashedTranslationAttribution ?: @"";
+        YTMULyricsLog(@"translation shown again from memory videoId=%@ lines=%lu", self.activeVideoId, (unsigned long)self.translatedLines.count);
+        [self notify];
+        return;
+    }
+    [self fetchTranslationForInfo:self.lastSearchInfo generation:self.requestGeneration];
 }
 
 - (void)setStateAndNotify:(YTMULyricsFetchState)state {

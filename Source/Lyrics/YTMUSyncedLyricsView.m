@@ -3,6 +3,7 @@
 #import "YTMULyricsManager.h"
 #import "YTMULyricsPlaybackState.h"
 #import "YTMULyricsTextProcessor.h"
+#import "YTMULyricsWideLayout.h"
 #import "../Headers/Localization.h"
 #import "../Headers/YTPlayerViewController.h"
 #import <MediaPlayer/MediaPlayer.h>
@@ -42,6 +43,8 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 @property (nonatomic) NSUInteger index;
 @property (nonatomic) NSTimeInterval timeInMs;
 @property (nonatomic) NSTimeInterval durationMs;
+@property (nonatomic) NSTextAlignment textAlignment;
+@property (nonatomic) UIFontWeight inactiveWeight;   // weight of the lines that are not current
 @end
 
 @implementation YTMULyricLineView
@@ -64,6 +67,7 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
         _romanLabel.font = [UIFont italicSystemFontOfSize:16];
         _translationLabel.textColor = [UIColor labelColor];
         _translationLabel.alpha = 0.82;
+        _inactiveWeight = UIFontWeightRegular;
 
         [NSLayoutConstraint activateConstraints:@[
             [_timeLabel.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
@@ -108,7 +112,7 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 
     self.alpha = alpha;
     self.transform = CGAffineTransformIdentity;
-    self.mainLabel.font = active ? [UIFont boldSystemFontOfSize:self.mainLabel.font.pointSize] : [UIFont systemFontOfSize:self.mainLabel.font.pointSize weight:UIFontWeightRegular];
+    self.mainLabel.font = active ? [UIFont boldSystemFontOfSize:self.mainLabel.font.pointSize] : [UIFont systemFontOfSize:self.mainLabel.font.pointSize weight:self.inactiveWeight];
     self.layer.filters = nil;
 
     for (UILabel *label in @[self.timeLabel, self.mainLabel, self.romanLabel, self.translationLabel]) {
@@ -133,9 +137,15 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     CGFloat exactSplit = active ? (CGFloat)text.length * clamped : 0.0;
     NSUInteger split = MIN(text.length, (NSUInteger)floor(exactSplit));
     CGFloat fractional = exactSplit - floor(exactSplit);
+    // Setting attributedText resets a label's alignment to the string's
+    // own paragraph style, so the alignment has to travel in the string.
+    NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+    paragraph.alignment = self.textAlignment;
+    paragraph.lineBreakMode = NSLineBreakByWordWrapping;
     NSMutableAttributedString *out = [[NSMutableAttributedString alloc] initWithString:text attributes:@{
         NSFontAttributeName: font,
         NSForegroundColorAttributeName: active ? inactiveColor : activeColor,
+        NSParagraphStyleAttributeName: paragraph,
     }];
     if (active && split > 0) {
         [out addAttribute:NSForegroundColorAttributeName value:activeColor range:NSMakeRange(0, split)];
@@ -202,6 +212,8 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 @property (nonatomic, copy) NSArray<YTMULyricLineView *> *lineViews;
 @property (nonatomic) NSInteger activeIndex;
 @property (nonatomic, strong) CADisplayLink *displayLink;
+// YES when the last look found the lyrics on screen (see -updateDisplayLinkState).
+@property (nonatomic) BOOL onScreen;
 @property (nonatomic, copy) NSString *lastReloadSignature;
 @property (nonatomic, copy) NSString *lastReloadContentSignature;
 // Manual-scroll hold. `userInteracting` is YES from willBeginDragging until
@@ -212,6 +224,8 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 @property (nonatomic) BOOL userInteracting;
 @property (nonatomic) CFTimeInterval followHoldUntil;
 @property (nonatomic) BOOL followRestorePending;
+@property (nonatomic, strong) CAGradientLayer *edgeFadeMask;
+@property (nonatomic) CGSize lastLayoutSize;
 - (void)updatePlaybackTimeMs:(NSTimeInterval)timeMs animated:(BOOL)animated;
 @end
 
@@ -248,6 +262,9 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
         [_blurView.contentView addSubview:_stateLabel];
 
         _followResumeDelay = 3.0;
+        _fontScale = 1.0;
+        _lineAlignment = NSTextAlignmentNatural;
+        _followAnchor = 0.48;
         _scrollView = [[UIScrollView alloc] init];
         _scrollView.translatesAutoresizingMaskIntoConstraints = NO;
         _scrollView.showsVerticalScrollIndicator = NO;
@@ -320,6 +337,11 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     }
 }
 
+- (void)setAlpha:(CGFloat)alpha {
+    [super setAlpha:alpha];
+    [self updateDisplayLinkState];
+}
+
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [self updateDisplayLinkState];
@@ -340,25 +362,133 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     return YES;
 }
 
+// The display link stops while this view is hidden or out of a window, the
+// two changes it is told about (-setHidden:, -didMoveToWindow). Covered any
+// other way (faded out, as the lyrics are while up next shows; under a
+// hidden or faded view, as on the phone's lyrics tab while another tab is
+// picked) it keeps ticking a few times a second, because nothing says when
+// that ends, and the first look that finds the lyrics on screen again brings
+// them up to date. It used to pause there and wait for a wake-up that never
+// came: the lyrics stood still until the next song.
 - (void)updateDisplayLinkState {
-    self.displayLink.paused = ![self ytmu_isEffectivelyVisible];
+    BOOL attached = !self.hidden && self.window != nil;
+    BOOL onScreen = attached && [self ytmu_isEffectivelyVisible];
+    NSInteger rate = onScreen ? 30 : 4;
+    if (self.displayLink.preferredFramesPerSecond != rate) self.displayLink.preferredFramesPerSecond = rate;
+    self.displayLink.paused = !attached;
+    BOOL cameBack = onScreen && !self.onScreen;
+    self.onScreen = onScreen;
+    if (cameBack) [self ytmu_catchUp];
+}
+
+// Back on screen: show where the song is now, at once. The lyrics have just
+// come back (often from inside a fade-in animation), so they jump there
+// rather than scroll or animate.
+- (void)ytmu_catchUp {
+    if (!self.lineViews.count) return;
+    self.followRestorePending = YES;   // the place may be stale even if the line is not
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [UIView performWithoutAnimation:^{
+        [self updatePlaybackTimeMs:[self currentPlaybackTimeMs] animated:NO];
+    }];
+    [CATransaction commit];
 }
 
 - (void)displayLinkTick:(CADisplayLink *)displayLink {
-    if (![self ytmu_isEffectivelyVisible]) {
-        displayLink.paused = YES;
-        return;
-    }
+    [self updateDisplayLinkState];
+    if (!self.onScreen) return;
     [self updatePlaybackTimeMs:[self currentPlaybackTimeMs]];
 }
 
-- (CGFloat)baseFontSize {
+- (CGFloat)userFontSize {
     CGFloat pointSize = (CGFloat)YTMULyricsSettingsInteger(@"lyricsFontPointSize", 0);
     if (pointSize > 0.0) return MIN(38.0, MAX(12.0, pointSize));
     NSString *size = YTMULyricsSettingsString(@"lyricsFontSize", @"small");
     if ([size isEqualToString:@"large"]) return 33;
     if ([size isEqualToString:@"medium"]) return 27;
     return 22;
+}
+
+- (CGFloat)baseFontSize {
+    CGFloat scale = isfinite(self.fontScale) && self.fontScale > 0.1 ? self.fontScale : 1.0;
+    return round([self userFontSize] * scale * 2.0) / 2.0;
+}
+
+- (CGFloat)effectiveFontSize {
+    return [self baseFontSize];
+}
+
+#pragma mark - Layout
+
+- (void)setFollowAnchor:(CGFloat)followAnchor {
+    _followAnchor = isfinite(followAnchor) ? MIN(0.9, MAX(0.1, followAnchor)) : 0.48;
+    [self setNeedsLayout];
+}
+
+- (void)setFadesEdges:(BOOL)fadesEdges {
+    if (_fadesEdges == fadesEdges) return;
+    _fadesEdges = fadesEdges;
+    [self setNeedsLayout];
+}
+
+- (void)layoutSubviews {
+    CGSize previous = self.lastLayoutSize;
+    [super layoutSubviews];
+    BOOL insetsChanged = [self updateEdgeFade];
+    BOOL resized = !CGSizeEqualToSize(previous, self.bounds.size);
+    self.lastLayoutSize = self.bounds.size;
+    // A rotation or a layout switch moves the lines (and re-wraps them at
+    // the new width); put the active one back where it belongs instead of
+    // waiting for the next line change.
+    if ((insetsChanged || (resized && previous.width > 0)) && self.lineViews.count && self.activeIndex >= 0) {
+        if ([self isFollowSuspended]) {
+            // The user is reading elsewhere; re-centre once the hold lifts.
+            self.followRestorePending = YES;
+            return;
+        }
+        [self.blurView layoutIfNeeded];
+        [self.scrollView layoutIfNeeded];
+        [self scrollToActiveLineAnimated:NO];
+        // Multi-line labels settle their height on a second layout pass
+        // after a width change, so the offset just set can be off by the
+        // re-wrapped lines above (the current line ended up near the top or
+        // bottom after rotating or leaving lyrics-only mode, until the next
+        // line change). Settle again on the next display-link tick.
+        self.followRestorePending = YES;
+    }
+}
+
+// Returns YES when the scroll insets changed.
+- (BOOL)updateEdgeFade {
+    UIEdgeInsets insets = UIEdgeInsetsZero;
+    if (self.fadesEdges) {
+        CGFloat h = MAX(1.0, self.bounds.size.height);
+        if (!self.edgeFadeMask) {
+            self.edgeFadeMask = [CAGradientLayer layer];
+            self.edgeFadeMask.colors = @[(id)[UIColor clearColor].CGColor, (id)[UIColor blackColor].CGColor,
+                                         (id)[UIColor blackColor].CGColor, (id)[UIColor clearColor].CGColor];
+        }
+        CGFloat fade = MIN(0.16, 64.0 / h);
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        self.edgeFadeMask.frame = self.bounds;
+        self.edgeFadeMask.locations = @[@0.0, @(fade), @(1.0 - fade), @1.0];
+        [CATransaction commit];
+        if (self.layer.mask != self.edgeFadeMask) self.layer.mask = self.edgeFadeMask;
+        insets = UIEdgeInsetsMake(floor(h * self.followAnchor * 0.85), 0.0, floor(h * (1.0 - self.followAnchor) * 0.85), 0.0);
+        if (@available(iOS 11.0, *)) {
+            self.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        }
+    } else {
+        if (self.layer.mask == self.edgeFadeMask && self.edgeFadeMask) self.layer.mask = nil;
+        if (@available(iOS 11.0, *)) {
+            self.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAutomatic;
+        }
+    }
+    if (UIEdgeInsetsEqualToEdgeInsets(self.scrollView.contentInset, insets)) return NO;
+    self.scrollView.contentInset = insets;
+    return YES;
 }
 
 - (NSTimeInterval)timelineEndMs {
@@ -484,6 +614,10 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     self.followRestorePending = NO;
 }
 
+- (UIFontWeight)inactiveLineWeight {
+    return self.boldLines ? UIFontWeightBold : UIFontWeightRegular;
+}
+
 - (void)applyBaseFontSizeToExistingLines:(CGFloat)base {
     if (!self.lineViews.count) return;
 
@@ -491,7 +625,8 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
         NSInteger activeIndex = self.activeIndex;
         for (YTMULyricLineView *lineView in self.lineViews) {
             BOOL active = (NSInteger)lineView.index == activeIndex;
-            lineView.mainLabel.font = active ? [UIFont boldSystemFontOfSize:base] : [UIFont systemFontOfSize:base weight:UIFontWeightRegular];
+            lineView.inactiveWeight = [self inactiveLineWeight];
+            lineView.mainLabel.font = active ? [UIFont boldSystemFontOfSize:base] : [UIFont systemFontOfSize:base weight:lineView.inactiveWeight];
             lineView.romanLabel.font = [UIFont italicSystemFontOfSize:base * 0.78];
             lineView.translationLabel.font = [UIFont systemFontOfSize:base * 0.88 weight:UIFontWeightRegular];
             [lineView updateKaraokeProgress:active ? 1.0 : 0.0 active:active];
@@ -514,7 +649,7 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
     self.titleLabel.text = [self nowPlayingTitleForManager:manager];
     CGFloat base = [self baseFontSize];
-    NSString *contentSignature = [NSString stringWithFormat:@"%ld|%p|%p|%@|%@|%@|%@|%@|%@|%@",
+    NSString *contentSignature = [NSString stringWithFormat:@"%ld|%p|%p|%@|%@|%@|%@|%@|%@|%ld|%@",
                            (long)manager.state,
                            (void *)manager.currentResult,
                            (void *)manager.translatedLines,
@@ -524,8 +659,9 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
                            YTMULyricsSettingsBool(@"lyricsRomanization", YES) ? @"1" : @"0",
                            YTMULyricsSettingsBool(@"lyricsShowTimeCodes", NO) ? @"1" : @"0",
                            YTMULyricsSettingsBool(@"lyricsFocusBlur", YES) ? @"1" : @"0",
+                           (long)self.lineAlignment,
                            manager.lastErrorMessage ?: @""];
-    NSString *signature = [NSString stringWithFormat:@"%@|%.0f", contentSignature, base];
+    NSString *signature = [NSString stringWithFormat:@"%@|%.1f|%d", contentSignature, base, self.boldLines ? 1 : 0];
     if ([signature isEqualToString:self.lastReloadSignature]) {
         [self updatePlaybackTimeMs:[self currentPlaybackTimeMs] animated:NO];
         return;
@@ -587,9 +723,12 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
         lineView.index = i;
         lineView.timeInMs = line.timeInMs;
         lineView.durationMs = line.durationMs;
+        lineView.textAlignment = self.lineAlignment;
+        lineView.timeLabel.textAlignment = self.lineAlignment;
         lineView.timeLabel.hidden = !(showTimeCodes && line.time.length);
         lineView.timeLabel.text = showTimeCodes && line.time.length ? [NSString stringWithFormat:@"[%@]", line.time] : @"";
-        lineView.mainLabel.font = [UIFont systemFontOfSize:base weight:UIFontWeightRegular];
+        lineView.inactiveWeight = [self inactiveLineWeight];
+        lineView.mainLabel.font = [UIFont systemFontOfSize:base weight:lineView.inactiveWeight];
         lineView.mainLabel.textColor = [UIColor whiteColor];
         lineView.mainText = text.length ? text : [self emptyLineStates].firstObject;
         lineView.mainLabel.text = lineView.mainText;
@@ -603,6 +742,7 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
         lineView.translationText = [[YTMULyricsTextProcessor simplifyUnicode:translation] isEqualToString:[YTMULyricsTextProcessor simplifyUnicode:text]] ? @"" : translation;
         lineView.translationLabel.text = lineView.translationText;
         [lineView addTarget:self action:@selector(lineTapped:) forControlEvents:UIControlEventTouchUpInside];
+        YTMULyricsAddPointerHover(lineView);
         [lineView setActive:NO distance:NSIntegerMax focusBlur:NO];
         [self.stackView addArrangedSubview:lineView];
         [lineViews addObject:lineView];
@@ -673,9 +813,13 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     if (index < 0 || index >= (NSInteger)self.lineViews.count) return self.scrollView.contentOffset;
     YTMULyricLineView *lineView = self.lineViews[index];
     CGRect target = [self.scrollView convertRect:lineView.bounds fromView:lineView];
-    CGFloat offsetY = MAX(0, CGRectGetMidY(target) - self.scrollView.bounds.size.height * 0.48);
-    CGFloat maxOffset = MAX(0, self.scrollView.contentSize.height - self.scrollView.bounds.size.height);
-    return CGPointMake(0, MIN(offsetY, maxOffset));
+    UIEdgeInsets inset = self.scrollView.contentInset;
+    if (@available(iOS 11.0, *)) inset = self.scrollView.adjustedContentInset;
+    CGFloat height = self.scrollView.bounds.size.height;
+    CGFloat offsetY = CGRectGetMidY(target) - height * self.followAnchor;
+    CGFloat minOffset = -inset.top;
+    CGFloat maxOffset = MAX(minOffset, self.scrollView.contentSize.height + inset.bottom - height);
+    return CGPointMake(0, MIN(MAX(offsetY, minOffset), maxOffset));
 }
 
 - (void)scrollToActiveLineAnimated:(BOOL)animated {
