@@ -208,6 +208,29 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 
 @end
 
+// What one line shows: everything the line view is built from. Two results
+// whose lines show the same, word times aside, need no rebuild.
+@interface YTMUSyncedLineDisplay : NSObject
+@property (nonatomic) NSTimeInterval timeInMs;
+@property (nonatomic) NSTimeInterval durationMs;
+@property (nonatomic, copy) NSString *timeText;        // "" without time codes
+@property (nonatomic, copy) NSString *mainText;
+@property (nonatomic, copy) NSString *romanText;
+@property (nonatomic, copy) NSString *translationText;
+@property (nonatomic, copy) NSArray<YTMULyricWord *> *words;
+@property (nonatomic) NSUInteger wordTextLength;
+- (BOOL)showsSameTextAs:(YTMUSyncedLineDisplay *)other;
+@end
+
+@implementation YTMUSyncedLineDisplay
+- (BOOL)showsSameTextAs:(YTMUSyncedLineDisplay *)other {
+    return other && self.timeInMs == other.timeInMs && self.durationMs == other.durationMs &&
+           [self.timeText isEqualToString:other.timeText] && [self.mainText isEqualToString:other.mainText] &&
+           [self.romanText isEqualToString:other.romanText] && [self.translationText isEqualToString:other.translationText] &&
+           self.wordTextLength == other.wordTextLength;
+}
+@end
+
 @interface YTMUSyncedLyricsView () <UIScrollViewDelegate>
 @property (nonatomic, strong) UIVisualEffectView *blurView;
 @property (nonatomic, strong) UILabel *titleLabel;
@@ -221,6 +244,13 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 @property (nonatomic) BOOL onScreen;
 @property (nonatomic, copy) NSString *lastReloadSignature;
 @property (nonatomic, copy) NSString *lastReloadContentSignature;
+// The result the line views were built from, what each line shows, and the
+// rest of the content signature: a new result whose lines all show the same
+// text and differ only in their word times (word times borrowed from another
+// source landing after the lyrics) updates the lines in place.
+@property (nonatomic, strong) YTMULyricsResult *lastReloadResult;
+@property (nonatomic, copy) NSArray<YTMUSyncedLineDisplay *> *lastLineDisplays;
+@property (nonatomic, copy) NSString *lastReloadRestSignature;
 // Manual-scroll hold. `userInteracting` is YES from willBeginDragging until
 // the touch ends (including the deceleration tail); `followHoldUntil` is
 // the CACurrentMediaTime() the grace period runs to after that;
@@ -611,6 +641,7 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
         [view removeFromSuperview];
     }
     self.lineViews = @[];
+    self.lastLineDisplays = nil;
     self.activeIndex = -1;
     // New content means the old reading position is meaningless; follow
     // immediately. (`userInteracting` is owned by the delegate callbacks —
@@ -654,9 +685,8 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
     self.titleLabel.text = [self nowPlayingTitleForManager:manager];
     CGFloat base = [self baseFontSize];
-    NSString *contentSignature = [NSString stringWithFormat:@"%ld|%p|%p|%@|%@|%@|%@|%@|%@|%ld|%@",
+    NSString *restSignature = [NSString stringWithFormat:@"%ld|%p|%@|%@|%@|%@|%@|%@|%ld|%@",
                            (long)manager.state,
-                           (void *)manager.currentResult,
                            (void *)manager.translatedLines,
                            YTMULyricsSettingsString(@"lyricsConvertChinese", @"disabled"),
                            YTMULyricsSettingsString(@"lyricsLineEffect", @"fancy"),
@@ -666,7 +696,14 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
                            YTMULyricsSettingsBool(@"lyricsFocusBlur", YES) ? @"1" : @"0",
                            (long)self.lineAlignment,
                            manager.lastErrorMessage ?: @""];
+    NSString *contentSignature = [NSString stringWithFormat:@"%p|%@", (void *)manager.currentResult, restSignature];
     NSString *signature = [NSString stringWithFormat:@"%@|%.1f|%d", contentSignature, base, self.boldLines ? 1 : 0];
+    if ([self ytmu_updateWordsInPlaceForResult:manager.currentResult restSignature:restSignature]) {
+        self.lastReloadSignature = signature;
+        self.lastReloadContentSignature = contentSignature;
+        [self updatePlaybackTimeMs:[self currentPlaybackTimeMs] animated:NO];
+        return;
+    }
     if ([signature isEqualToString:self.lastReloadSignature]) {
         [self updatePlaybackTimeMs:[self currentPlaybackTimeMs] animated:NO];
         return;
@@ -680,6 +717,8 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     }
     self.lastReloadSignature = signature;
     self.lastReloadContentSignature = contentSignature;
+    self.lastReloadRestSignature = restSignature;
+    self.lastReloadResult = manager.currentResult;
 
     [self clearLineViews];
     self.scrollView.hidden = YES;
@@ -701,50 +740,32 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 
     self.scrollView.hidden = NO;
     self.stateLabel.hidden = YES;
-    NSString *convertMode = YTMULyricsSettingsString(@"lyricsConvertChinese", @"disabled");
-    BOOL romanizationEnabled = YTMULyricsSettingsBool(@"lyricsRomanization", YES);
-    BOOL showTimeCodes = YTMULyricsSettingsBool(@"lyricsShowTimeCodes", NO);
-    NSArray<NSString *> *translations = manager.translatedLines ?: @[];
-    BOOL showRomanization = romanizationEnabled && [self hasAnyRomanizationForResult:result];
+    NSArray<YTMUSyncedLineDisplay *> *displays = [self ytmu_lineDisplaysForResult:result manager:manager];
+    self.lastLineDisplays = displays;
 
     NSMutableArray<YTMULyricLineView *> *lineViews = [NSMutableArray array];
-    NSArray<YTMULyricLine *> *synced = result.lines;
-    NSArray<NSString *> *plain = result.isSynced ? @[] : result.lineTexts;
-    NSUInteger count = result.isSynced ? synced.count : plain.count;
-    // Each line is a UIControl with four labels and a dozen constraints,
-    // built synchronously. Providers reject absurd line counts already;
-    // this is the last line of defence for the main thread.
-    static const NSUInteger kMaxRenderedLines = 600;
-    if (count > kMaxRenderedLines) {
-        YTMULyricsLog(@"synced view truncating %lu lines to %lu", (unsigned long)count, (unsigned long)kMaxRenderedLines);
-        count = kMaxRenderedLines;
-    }
-    for (NSUInteger i = 0; i < count; i++) {
-        YTMULyricLine *line = result.isSynced ? synced[i] : [YTMULyricLine lineWithTime:@"" timeInMs:0 durationMs:0 text:plain[i]];
-        NSString *text = line.text ?: @"";
-        text = [YTMULyricsTextProcessor convertChineseText:text mode:convertMode];
-
+    for (NSUInteger i = 0; i < displays.count; i++) {
+        YTMUSyncedLineDisplay *display = displays[i];
         YTMULyricLineView *lineView = [[YTMULyricLineView alloc] init];
         lineView.index = i;
-        lineView.timeInMs = line.timeInMs;
-        lineView.durationMs = line.durationMs;
+        lineView.timeInMs = display.timeInMs;
+        lineView.durationMs = display.durationMs;
+        lineView.words = display.words;
+        lineView.wordTextLength = display.wordTextLength;
         lineView.textAlignment = self.lineAlignment;
         lineView.timeLabel.textAlignment = self.lineAlignment;
-        lineView.timeLabel.hidden = !(showTimeCodes && line.time.length);
-        lineView.timeLabel.text = showTimeCodes && line.time.length ? [NSString stringWithFormat:@"[%@]", line.time] : @"";
+        lineView.timeLabel.hidden = !display.timeText.length;
+        lineView.timeLabel.text = display.timeText;
         lineView.inactiveWeight = [self inactiveLineWeight];
         lineView.mainLabel.font = [UIFont systemFontOfSize:base weight:lineView.inactiveWeight];
         lineView.mainLabel.textColor = [UIColor whiteColor];
-        lineView.mainText = text.length ? text : [self emptyLineStates].firstObject;
+        lineView.mainText = display.mainText;
         lineView.mainLabel.text = lineView.mainText;
         lineView.romanLabel.font = [UIFont italicSystemFontOfSize:base * 0.78];
-        NSString *roman = showRomanization ? [self romanizedLineForResult:result index:i fallbackLine:line] : @"";
-        lineView.romanText = [[YTMULyricsTextProcessor simplifyUnicode:roman] isEqualToString:[YTMULyricsTextProcessor simplifyUnicode:text]] ? @"" : roman;
+        lineView.romanText = display.romanText;
         lineView.romanLabel.text = lineView.romanText;
         lineView.translationLabel.font = [UIFont systemFontOfSize:base * 0.88 weight:UIFontWeightRegular];
-        NSString *translation = i < translations.count ? translations[i] : @"";
-        translation = [YTMULyricsTextProcessor convertChineseText:translation mode:convertMode];
-        lineView.translationText = [[YTMULyricsTextProcessor simplifyUnicode:translation] isEqualToString:[YTMULyricsTextProcessor simplifyUnicode:text]] ? @"" : translation;
+        lineView.translationText = display.translationText;
         lineView.translationLabel.text = lineView.translationText;
         [lineView addTarget:self action:@selector(lineTapped:) forControlEvents:UIControlEventTouchUpInside];
         YTMULyricsAddPointerHover(lineView);
@@ -759,6 +780,73 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     [self.scrollView layoutIfNeeded];
     [self.stackView layoutIfNeeded];
     [self updatePlaybackTimeMs:[self currentPlaybackTimeMs] animated:NO];
+}
+
+// What each line of `result` shows under the current settings — the one
+// place that decides it, for the rebuild and for the in-place check alike.
+- (NSArray<YTMUSyncedLineDisplay *> *)ytmu_lineDisplaysForResult:(YTMULyricsResult *)result manager:(YTMULyricsManager *)manager {
+    NSString *convertMode = YTMULyricsSettingsString(@"lyricsConvertChinese", @"disabled");
+    BOOL romanizationEnabled = YTMULyricsSettingsBool(@"lyricsRomanization", YES);
+    BOOL showTimeCodes = YTMULyricsSettingsBool(@"lyricsShowTimeCodes", NO);
+    NSArray<NSString *> *translations = manager.translatedLines ?: @[];
+    BOOL showRomanization = romanizationEnabled && [self hasAnyRomanizationForResult:result];
+    NSString *emptyLine = [self emptyLineStates].firstObject;
+
+    NSArray<YTMULyricLine *> *synced = result.lines;
+    NSArray<NSString *> *plain = result.isSynced ? @[] : result.lineTexts;
+    NSUInteger count = result.isSynced ? synced.count : plain.count;
+    // Each line is a UIControl with four labels and a dozen constraints,
+    // built synchronously. Providers reject absurd line counts already;
+    // this is the last line of defence for the main thread.
+    static const NSUInteger kMaxRenderedLines = 600;
+    if (count > kMaxRenderedLines) {
+        YTMULyricsLog(@"synced view truncating %lu lines to %lu", (unsigned long)count, (unsigned long)kMaxRenderedLines);
+        count = kMaxRenderedLines;
+    }
+    NSMutableArray<YTMUSyncedLineDisplay *> *displays = [NSMutableArray arrayWithCapacity:count];
+    for (NSUInteger i = 0; i < count; i++) {
+        YTMULyricLine *line = result.isSynced ? synced[i] : [YTMULyricLine lineWithTime:@"" timeInMs:0 durationMs:0 text:plain[i]];
+        NSString *text = [YTMULyricsTextProcessor convertChineseText:line.text ?: @"" mode:convertMode];
+        YTMUSyncedLineDisplay *display = [[YTMUSyncedLineDisplay alloc] init];
+        display.timeInMs = line.timeInMs;
+        display.durationMs = line.durationMs;
+        display.timeText = showTimeCodes && line.time.length ? [NSString stringWithFormat:@"[%@]", line.time] : @"";
+        display.mainText = text.length ? text : emptyLine;
+        NSString *roman = showRomanization ? [self romanizedLineForResult:result index:i fallbackLine:line] : @"";
+        display.romanText = [[YTMULyricsTextProcessor simplifyUnicode:roman] isEqualToString:[YTMULyricsTextProcessor simplifyUnicode:text]] ? @"" : roman;
+        NSString *translation = i < translations.count ? translations[i] : @"";
+        translation = [YTMULyricsTextProcessor convertChineseText:translation mode:convertMode];
+        display.translationText = [[YTMULyricsTextProcessor simplifyUnicode:translation] isEqualToString:[YTMULyricsTextProcessor simplifyUnicode:text]] ? @"" : translation;
+        display.words = line.words ?: @[];
+        display.wordTextLength = line.text.length;
+        [displays addObject:display];
+    }
+    return displays;
+}
+
+// A new result whose lines all show what the ones on screen show and differ
+// only in their word times (borrowed word times landing): hand the line
+// views their words and keep the scroll position, instead of rebuilding
+// every line. Anything else that changed — romanization or a translation
+// arriving, a setting — rebuilds.
+- (BOOL)ytmu_updateWordsInPlaceForResult:(YTMULyricsResult *)result restSignature:(NSString *)restSignature {
+    YTMULyricsResult *previous = self.lastReloadResult;
+    if (!result || !previous || result == previous || !result.isSynced || !previous.isSynced) return NO;
+    if (![restSignature isEqualToString:self.lastReloadRestSignature]) return NO;
+    NSArray<YTMUSyncedLineDisplay *> *old = self.lastLineDisplays;
+    if (result.lines.count != old.count || old.count != self.lineViews.count) return NO;
+    NSArray<YTMUSyncedLineDisplay *> *displays = [self ytmu_lineDisplaysForResult:result manager:[YTMULyricsManager sharedManager]];
+    if (displays.count != old.count) return NO;
+    for (NSUInteger i = 0; i < displays.count; i++) {
+        if (![displays[i] showsSameTextAs:old[i]]) return NO;
+    }
+    for (NSUInteger i = 0; i < displays.count; i++) {
+        self.lineViews[i].words = displays[i].words;
+        self.lineViews[i].wordTextLength = displays[i].wordTextLength;
+    }
+    self.lastReloadResult = result;
+    self.lastLineDisplays = displays;
+    return YES;
 }
 
 - (void)lineTapped:(YTMULyricLineView *)sender {

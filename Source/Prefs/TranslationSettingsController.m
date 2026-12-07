@@ -392,7 +392,7 @@
         return cell;
     }
 
-    if (indexPath.section == 5) {
+    if (indexPath.section == 6) {
         return [self switchCellWithTitle:LOC(@"TRANSLATION_DEBUG_LOGS") detail:LOC(@"TRANSLATION_DEBUG_LOGS_DESC") key:@"translationDebugLogs" fallback:NO action:@selector(toggleSwitch:)];
     }
 
