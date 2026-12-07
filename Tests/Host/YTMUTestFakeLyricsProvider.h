@@ -15,5 +15,8 @@
 
 // Helpers shared by pipeline tests.
 YTMULyricsResult *YTMUTestSyncedResult(NSString *source, NSString *title, NSString *artist, NSUInteger lines);
+// Like YTMUTestSyncedResult, with every line's words timed: "<source> line N"
+// is three words sung over the first 900 ms of its second.
+YTMULyricsResult *YTMUTestWordTimedResult(NSString *source, NSString *title, NSString *artist, NSUInteger lines);
 YTMULyricsResult *YTMUTestPlainResult(NSString *source, NSString *title, NSString *artist, NSUInteger lines);
 YTMULyricsSearchInfo *YTMUTestInfo(NSString *videoId, NSString *title, NSString *artist);

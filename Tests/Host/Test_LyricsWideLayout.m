@@ -20,6 +20,7 @@
 #import "Lyrics/YTMULyricsQueue.h"
 #import "Lyrics/YTMULyricsPlaybackState.h"
 #import "Utils/YTMUKVC.h"
+#import "Utils/YTMUSettings.h"
 
 #pragma mark - Fakes
 

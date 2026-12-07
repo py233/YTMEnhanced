@@ -4,6 +4,7 @@
 #import "YTMULyricsPlaybackState.h"
 #import "YTMULyricsTextProcessor.h"
 #import "YTMULyricsWideLayout.h"
+#import "YTMUWordLyrics.h"
 #import "../Headers/Localization.h"
 #import "../Headers/YTPlayerViewController.h"
 #import <MediaPlayer/MediaPlayer.h>
@@ -43,6 +44,10 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 @property (nonatomic) NSUInteger index;
 @property (nonatomic) NSTimeInterval timeInMs;
 @property (nonatomic) NSTimeInterval durationMs;
+// When each word of the line is sung (ranges into the source text, which is
+// `wordTextLength` long); empty when the source times only lines.
+@property (nonatomic, copy) NSArray<YTMULyricWord *> *words;
+@property (nonatomic) NSUInteger wordTextLength;
 @property (nonatomic) NSTextAlignment textAlignment;
 @property (nonatomic) UIFontWeight inactiveWeight;   // weight of the lines that are not current
 @end

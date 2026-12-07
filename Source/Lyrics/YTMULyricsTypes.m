@@ -6,12 +6,61 @@ NSString *const YTMULyricsSourceLRCLib = @"LRCLIB";
 NSString *const YTMULyricsSourceNetEase = @"NetEase";
 NSString *const YTMULyricsSourceMusixMatch = @"Musixmatch";
 NSString *const YTMULyricsSourceGenius = @"Genius";
+NSString *const YTMULyricsSourceUnison = @"Unison";
+NSString *const YTMULyricsSourceBetterLyrics = @"BetterLyrics";
 NSString *const YTMULyricsSourceDescription = @"Description";
 
 NSString *const YTMULyricsDidUpdateNotification = @"YTMULyricsDidUpdateNotification";
 NSString *const YTMULyricsStateDidChangeNotification = @"YTMULyricsStateDidChangeNotification";
 NSString *const YTMULyricsSettingsDidChangeNotification = @"YTMULyricsSettingsDidChangeNotification";
 NSString *const YTMULyricsSettingChangedKey = @"key";
+
+@implementation YTMULyricWord
+
++ (BOOL)supportsSecureCoding {
+    return YES;
+}
+
++ (instancetype)wordWithRange:(NSRange)range startMs:(NSTimeInterval)startMs endMs:(NSTimeInterval)endMs {
+    YTMULyricWord *word = [[self alloc] init];
+    word.range = range;
+    word.startMs = startMs;
+    word.endMs = endMs;
+    return word;
+}
+
+- (id)copyWithZone:(NSZone *)zone {
+    YTMULyricWord *copy = [[[self class] allocWithZone:zone] init];
+    copy.range = self.range;
+    copy.startMs = self.startMs;
+    copy.endMs = self.endMs;
+    return copy;
+}
+
+- (void)encodeWithCoder:(NSCoder *)coder {
+    [coder encodeDouble:self.startMs forKey:@"startMs"];
+    [coder encodeDouble:self.endMs forKey:@"endMs"];
+    [coder encodeInteger:(NSInteger)self.range.location forKey:@"location"];
+    [coder encodeInteger:(NSInteger)self.range.length forKey:@"length"];
+}
+
+- (instancetype)initWithCoder:(NSCoder *)coder {
+    self = [super init];
+    if (self) {
+        _startMs = [coder decodeDoubleForKey:@"startMs"];
+        _endMs = [coder decodeDoubleForKey:@"endMs"];
+        NSInteger location = [coder decodeIntegerForKey:@"location"];
+        NSInteger length = [coder decodeIntegerForKey:@"length"];
+        _range = NSMakeRange((NSUInteger)MAX(0, location), (NSUInteger)MAX(0, length));
+    }
+    return self;
+}
+
+- (NSString *)description {
+    return [NSString stringWithFormat:@"<word %@ %.0f-%.0f>", NSStringFromRange(self.range), self.startMs, self.endMs];
+}
+
+@end
 
 @implementation YTMULyricLine
 
@@ -29,6 +78,7 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
     line.durationMs = durationMs;
     line.text = text ?: @"";
     line.romanizedText = @"";
+    line.words = @[];
     return line;
 }
 
@@ -39,6 +89,7 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
     copy.durationMs = self.durationMs;
     copy.text = self.text ?: @"";
     copy.romanizedText = self.romanizedText ?: @"";
+    copy.words = self.words ?: @[];
     return copy;
 }
 
@@ -48,6 +99,7 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
     [coder encodeDouble:self.durationMs forKey:@"durationMs"];
     [coder encodeObject:self.text ?: @"" forKey:@"text"];
     [coder encodeObject:self.romanizedText ?: @"" forKey:@"romanizedText"];
+    if (self.words.count) [coder encodeObject:self.words forKey:@"words"];
 }
 
 - (instancetype)initWithCoder:(NSCoder *)coder {
@@ -58,6 +110,8 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
         _durationMs = [coder decodeDoubleForKey:@"durationMs"];
         _text = [coder decodeObjectOfClass:[NSString class] forKey:@"text"] ?: @"";
         _romanizedText = [coder decodeObjectOfClass:[NSString class] forKey:@"romanizedText"] ?: @"";
+        NSArray *words = [coder decodeObjectOfClasses:[NSSet setWithObjects:[NSArray class], [YTMULyricWord class], nil] forKey:@"words"];
+        _words = [words isKindOfClass:[NSArray class]] ? words : @[];
     }
     return self;
 }

@@ -1,13 +1,14 @@
-// Musixmatch sits behind a WAF that scores clients on request patterns, so the
-// provider's token handling is the part that decides whether this source keeps
-// working: which credential mints a token varies by exit IP and time, a real
-// token lasts hours (the old 55 s cache re-minted one per minute of playback),
-// a failed sweep must back off instead of re-asking every song, and the raw
-// Set-Cookie header must never be echoed back as Cookie.
+// Musixmatch through its app's own gateway (apic-appmobile, app_id
+// mac-ios-v2.0), as Myzel394/navidrome-musixmatch-plugin calls it: one token
+// that lasts hours and is not asked for again after a refusal, a search that
+// lists the catalog entries, lyrics fetched per entry (synced first, words
+// from richsync), the server's matcher only when the search lists nothing,
+// and the API's own status — not HTTP's — deciding what a reply means.
 #import "YTMUTestKit.h"
 #import "YTMUTestSettings.h"
 #import "YTMUTestHTTPServer.h"
 #import "Lyrics/Providers/YTMUMusixMatchProvider.h"
+#import "Lyrics/YTMUWordLyrics.h"
 #import "YTMUTestFakeLyricsProvider.h"
 
 @interface YTMUMusixMatchProvider (YTMUTokenTesting)

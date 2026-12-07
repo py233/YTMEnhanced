@@ -90,6 +90,7 @@
     NSSet *classes = [NSSet setWithObjects:
                       [YTMULyricsResult class],
                       [YTMULyricLine class],
+                      [YTMULyricWord class],
                       [NSArray class],
                       [NSString class],
                       [NSNumber class],

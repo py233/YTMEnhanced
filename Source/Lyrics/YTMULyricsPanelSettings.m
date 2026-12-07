@@ -109,6 +109,8 @@ NSArray<NSDictionary *> *YTMULyricsPageSourceOptions(void) {
             @{@"key": YTMULyricsSourceNetEase, @"title": @"NetEase"},
             @{@"key": YTMULyricsSourceMusixMatch, @"title": @"Musixmatch"},
             @{@"key": YTMULyricsSourceGenius, @"title": @"Genius"},
+            @{@"key": YTMULyricsSourceUnison, @"title": @"Unison"},
+            @{@"key": YTMULyricsSourceBetterLyrics, @"title": @"BetterLyrics"},
             @{@"key": YTMULyricsSourceDescription, @"title": @"Description"},
         ];
     });

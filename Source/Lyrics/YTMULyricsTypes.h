@@ -7,6 +7,10 @@ extern NSString *const YTMULyricsSourceLRCLib;
 extern NSString *const YTMULyricsSourceNetEase;
 extern NSString *const YTMULyricsSourceMusixMatch;
 extern NSString *const YTMULyricsSourceGenius;
+// Word-timed sources: Unison (community lyrics keyed by YouTube video id) and
+// BetterLyrics (Apple Music-style TTML, served from its cache without a key).
+extern NSString *const YTMULyricsSourceUnison;
+extern NSString *const YTMULyricsSourceBetterLyrics;
 // Synthetic provider that uses the user's LLM to extract lyrics that the
 // uploader pasted into the YouTube video description. No timestamps —
 // surfaces as plain (non-karaoke) lyrics. Always last in the chain.
@@ -24,12 +28,25 @@ typedef NS_ENUM(NSInteger, YTMULyricsFetchState) {
     YTMULyricsFetchStateError = 3,
 };
 
+// One sung word (or syllable) of a line: when it is sung, and which
+// characters of the line's text it covers (UTF-16 range into `text`).
+@interface YTMULyricWord : NSObject <NSCopying, NSSecureCoding>
+@property (nonatomic) NSTimeInterval startMs;
+@property (nonatomic) NSTimeInterval endMs;
+@property (nonatomic) NSRange range;
++ (instancetype)wordWithRange:(NSRange)range startMs:(NSTimeInterval)startMs endMs:(NSTimeInterval)endMs;
+@end
+
 @interface YTMULyricLine : NSObject <NSCopying, NSSecureCoding>
 @property (nonatomic, copy) NSString *time;
 @property (nonatomic) NSTimeInterval timeInMs;
+// Time to the next line's start (the LRC meaning), not when this line ends.
 @property (nonatomic) NSTimeInterval durationMs;
 @property (nonatomic, copy) NSString *text;
 @property (nonatomic, copy) NSString *romanizedText;
+// When each word of `text` is sung, for sources that time words (NetEase
+// yrc, TTML). Empty when only the line is timed.
+@property (nonatomic, copy) NSArray<YTMULyricWord *> *words;
 + (instancetype)lineWithTime:(NSString *)time
                     timeInMs:(NSTimeInterval)timeInMs
                   durationMs:(NSTimeInterval)durationMs

@@ -14,6 +14,7 @@
 #import "Providers/YTMUDescriptionProvider.h"
 #import "../Utils/NSBundle+YTMU.h"
 #import "YTMURomanizationService.h"
+#import "YTMUWordLyrics.h"
 #import <NaturalLanguage/NaturalLanguage.h>
 
 static NSString *YTMULyricsManagerLocalized(NSString *key, NSString *fallback) {

@@ -1,5 +1,6 @@
 #import "YTMUNetEaseProvider.h"
 #import "../YTMULRCParser.h"
+#import "../YTMUWordLyrics.h"
 #import "../../Utils/NSBundle+YTMU.h"
 #import "../../Utils/YTMUConcurrencyLimiter.h"
 #import <CommonCrypto/CommonCrypto.h>
@@ -94,6 +95,13 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
 
 - (NSString *)providerName {
     return YTMULyricsSourceNetEase;
+}
+
+// Word timings come from NetEase's own "yrc" (which the lyric call already
+// asks for; some songs, Chinese and otherwise, carry it) and from the AMLL
+// TTML DB, which files its lyrics by NetEase song id.
+- (BOOL)providesWordTimings {
+    return YES;
 }
 
 - (NSData *)md5DataForData:(NSData *)data {

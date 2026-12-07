@@ -30,6 +30,22 @@ YTMULyricsResult *YTMUTestSyncedResult(NSString *source, NSString *title, NSStri
     return r;
 }
 
+YTMULyricsResult *YTMUTestWordTimedResult(NSString *source, NSString *title, NSString *artist, NSUInteger lines) {
+    YTMULyricsResult *r = YTMUTestSyncedResult(source, title, artist, lines);
+    for (YTMULyricLine *line in r.lines) {
+        NSMutableArray<YTMULyricWord *> *words = [NSMutableArray array];
+        NSArray<NSString *> *parts = [line.text componentsSeparatedByString:@" "];
+        NSUInteger location = 0;
+        for (NSUInteger i = 0; i < parts.count; i++) {
+            NSTimeInterval start = line.timeInMs + i * 300.0;
+            [words addObject:[YTMULyricWord wordWithRange:NSMakeRange(location, parts[i].length) startMs:start endMs:start + 300.0]];
+            location += parts[i].length + 1;
+        }
+        line.words = words;
+    }
+    return r;
+}
+
 YTMULyricsResult *YTMUTestPlainResult(NSString *source, NSString *title, NSString *artist, NSUInteger lines) {
     YTMULyricsResult *r = [[YTMULyricsResult alloc] init];
     r.sourceName = source; r.title = title; r.artists = artist.length ? @[artist] : @[];

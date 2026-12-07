@@ -1,5 +1,6 @@
 #import "YTMUMusixMatchProvider.h"
 #import "../YTMULRCParser.h"
+#import "../YTMUWordLyrics.h"
 #import "../../Utils/NSBundle+YTMU.h"
 #import "../../Utils/YTMUSettings.h"
 
