@@ -1084,7 +1084,6 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     // Every completion path below already runs on a background queue, so
     // callers see no difference.
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-    [self registerIfNeeded:^{
         YTMUNetEaseSearchContext *context = [self searchContextForInfo:info];
         NSArray *keywords = [self keywordsForInfo:info context:context];
         if (!keywords.count) {
@@ -1095,6 +1094,7 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
         // Every keyword is still searched (recall is unchanged), but at most
         // six requests are in flight at once instead of all sixteen — the
         // eapi endpoint is quick to rate-limit a burst.
+        // Once NetEase refuses, the keywords not yet sent are skipped.
         NSMutableArray *allSongs = [NSMutableArray array];
         [YTMUConcurrencyLimiter runItems:keywords.count concurrency:6 shouldStart:nil work:^(NSUInteger index, dispatch_block_t done) {
             [self searchSongs:keywords[index] completion:^(NSArray<NSDictionary *> *songs) {
@@ -1116,9 +1116,6 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
             }
             [self resolveCandidateMatches:matches index:0 info:info completion:completion];
         }];
-    } failure:^(NSError *error) {
-        completion(nil, error);
-    }];
     });
 }
 

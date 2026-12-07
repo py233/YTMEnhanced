@@ -54,7 +54,26 @@
     YTMULyricsLog(@"lyrics memory cache cleared");
 }
 
+static NSMutableSet<NSString *> *YTMULyricsVideoKeyedSources(void) {
+    static NSMutableSet<NSString *> *sources;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ sources = [NSMutableSet set]; });
+    return sources;
+}
+
++ (void)registerVideoKeyedSource:(NSString *)source {
+    if (!source.length) return;
+    @synchronized (YTMULyricsVideoKeyedSources()) {
+        [YTMULyricsVideoKeyedSources() addObject:source];
+    }
+}
+
 + (NSString *)cacheKeyForInfo:(YTMULyricsSearchInfo *)info source:(NSString *)source {
+    BOOL videoKeyed = NO;
+    @synchronized (YTMULyricsVideoKeyedSources()) {
+        videoKeyed = info.videoId.length && source.length && [YTMULyricsVideoKeyedSources() containsObject:source];
+    }
+    if (videoKeyed) return [NSString stringWithFormat:@"lyrics-v10::%@::video::%@", source, info.videoId];
     NSString *signature = [@[source ?: @"",
                              info.videoId ?: @"",
                              YTMULyricsCompactString(info.title ?: @""),

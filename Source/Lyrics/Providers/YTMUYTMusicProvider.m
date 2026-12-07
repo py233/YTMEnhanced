@@ -191,6 +191,12 @@ static NSString *const YTMUYTMusicNoLyricsSentinel = @"Lyrics not available"; //
     return result.hasText ? result : nil;
 }
 
+// The lyrics come from the video's own watch page: the title and artist
+// only label the result.
+- (BOOL)answersByVideoId {
+    return YES;
+}
+
 - (void)searchWithInfo:(YTMULyricsSearchInfo *)info completion:(void (^)(YTMULyricsResult *, NSError *))completion {
     if (!info.videoId.length) {
         completion(nil, nil);
