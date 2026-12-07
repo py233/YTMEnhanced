@@ -19,11 +19,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)applyTier1ToListen:(YTMUListen *)listen;
 
 // Tier 2 + Tier 3 (async). Reads `listen.cleaned*` (caller must have
-// run Tier 1 first), kicks off last.fm/ListenBrainz lookups in
-// parallel, and on miss + LLM availability falls through to the
-// existing lyrics-side LLM normalizer. As each tier produces a
-// canonical name, mutates the listen's `corrected*` / `*MBID`
-// fields. No completion callback — submissions are time-driven and
+// run Tier 1 first), looks the listen up on ListenBrainz (when a
+// token is set), and when that finds no recording falls through to
+// the lyrics-side LLM normalizer (when an LLM is configured). Last.fm
+// is only submitted to, never asked: its lookup methods need Pro.
+// As each tier produces a canonical name, mutates the listen's
+// `corrected*` / `*MBID` fields. No completion callback — submissions are time-driven and
 // just read the listen's current state at fire time.
 - (void)resolveAsyncForListen:(YTMUListen *)listen;
 

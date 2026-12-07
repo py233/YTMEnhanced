@@ -27,6 +27,12 @@ NSString *YTMULastFMSignParams(NSDictionary<NSString *, NSString *> *params, NSS
 
 #pragma mark - Provider
 
+// Since 1 December 2026 a Last.fm API key whose owner has no Pro
+// subscription may call only the scrobbling methods (track.scrobble,
+// track.updateNowPlaying, track.removeNowPlaying) and the auth calls;
+// everything else answers error 33. This provider uses only those, so
+// it works with any existing key. Creating a new key needs Pro.
+
 @interface YTMULastFMScrobbler : NSObject <YTMUScrobbler>
 
 #pragma mark Auth flow (used by ScrobblingSettingsController)

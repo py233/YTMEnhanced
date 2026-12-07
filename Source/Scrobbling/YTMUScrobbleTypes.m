@@ -40,8 +40,8 @@ static const NSTimeInterval kScrobbleAbsoluteThreshold = 240.0;
 #pragma mark - Submission helpers
 
 // Pick the highest-priority non-empty value. The resolver writes
-// corrected fields once a canonical name comes back from last.fm /
-// LB / LLM; the manager writes cleaned fields synchronously from
+// corrected fields once a canonical name comes back from
+// ListenBrainz or the LLM; the manager writes cleaned fields synchronously from
 // Tier 1 regex. Raw is the always-present fallback.
 static NSString *YTMUListenFirstNonEmpty(NSString *a, NSString *b, NSString *c) {
     if (a.length) return a;
