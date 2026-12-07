@@ -964,6 +964,40 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     return aligned;
 }
 
+// The AMLL lyrics for a NetEase song, or none. A 404 means the library has
+// no file for it; anything else that fails moves on to the next mirror.
+- (void)fetchWordLibraryLinesForSongId:(NSNumber *)songId
+                             baseIndex:(NSUInteger)index
+                            completion:(void (^)(NSArray<YTMULyricLine *> *lines))completion {
+    NSArray<NSString *> *bases = self.wordLibraryBaseURLs ?: @[];
+    if (index >= bases.count) {
+        completion(@[]);
+        return;
+    }
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@/ncm-lyrics/%@.ttml", bases[index], songId]];
+    if (!url) {
+        completion(@[]);
+        return;
+    }
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    // Short: NetEase's answer waits for this one.
+    request.timeoutInterval = 5.0;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        if (status == 404) {
+            completion(@[]);
+            return;
+        }
+        if (error || status < 200 || status >= 300) {
+            YTMULyricsLog(@"NetEase word library unreachable base=%@ status=%ld error=%@", bases[index], (long)status, error.localizedDescription ?: @"");
+            [self fetchWordLibraryLinesForSongId:songId baseIndex:index + 1 completion:completion];
+            return;
+        }
+        NSString *ttml = data.length ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+        completion(YTMUWordLyricsLinesFromTTML(ttml, NULL));
+    }] resume];
+}
+
 - (void)resolveCandidateMatches:(NSArray<NSDictionary *> *)matches
                            index:(NSUInteger)index
                             info:(YTMULyricsSearchInfo *)info
