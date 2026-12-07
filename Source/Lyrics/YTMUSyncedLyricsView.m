@@ -936,6 +936,16 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     [self updatePlaybackTimeMs:timeMs animated:YES];
 }
 
+// How much of the current line is lit: it follows the words where the line's
+// words are timed (like the lyrics scroll wherever lines are timed), and the
+// whole line lights otherwise. A line timed only by its start is never
+// filled by guesswork — spreading it over the time to the next line ran
+// ahead through instrumental gaps and fell behind on quick lines.
+- (CGFloat)fillForLine:(YTMULyricLineView *)line atTimeMs:(NSTimeInterval)timeMs {
+    if (!line.words.count) return 1.0;
+    return YTMULyricWordsFill(line.words, line.wordTextLength, timeMs);
+}
+
 - (void)updatePlaybackTimeMs:(NSTimeInterval)timeMs animated:(BOOL)animated {
     if (![self ytmu_isEffectivelyVisible] || !self.lineViews.count) {
         [self updateDisplayLinkState];
@@ -965,8 +975,7 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
                 line.mainText = [self textForEmptyLineAtTime:timeMs line:result.lines[current]];
             }
         }
-        CGFloat progress = line.durationMs > 0 ? (CGFloat)((timeMs - line.timeInMs) / line.durationMs) : 1.0;
-        [line updateKaraokeProgress:progress active:YES];
+        [line updateKaraokeProgress:[self fillForLine:line atTimeMs:timeMs] active:YES];
         // The display link lands here ~30×/s, which is what lets a hold
         // expire mid-line: the moment it lifts, drift back to the active
         // line instead of waiting for the next line change.
@@ -993,11 +1002,8 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
 
     for (NSUInteger i = 0; i < self.lineViews.count; i++) {
         YTMULyricLineView *line = self.lineViews[i];
-        CGFloat progress = 0.0;
-        if ((NSInteger)i == current && line.durationMs > 0) {
-            progress = (CGFloat)((timeMs - line.timeInMs) / line.durationMs);
-        }
-        [line updateKaraokeProgress:progress active:(NSInteger)i == current];
+        BOOL isCurrent = (NSInteger)i == current;
+        [line updateKaraokeProgress:isCurrent ? [self fillForLine:line atTimeMs:timeMs] : 0.0 active:isCurrent];
     }
 
     if ([self isFollowSuspended]) {

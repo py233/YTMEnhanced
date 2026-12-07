@@ -2622,3 +2622,64 @@ YTMU_TEST(LyricsWide_lyricsKeepFollowing_onThePhone) {
     WideCheckStillFollowing(lyrics, &line, @"the phone panel faded out and in");
     WideTearDown(panelWindow);
 }
+
+#pragma mark - Karaoke fill
+
+// How many characters of a label's text are drawn fully lit.
+static NSUInteger WideLitCharacters(UILabel *label) {
+    NSAttributedString *text = label.attributedText;
+    __block NSUInteger lit = 0;
+    if (!text.length) return 0;
+    [text enumerateAttribute:NSForegroundColorAttributeName inRange:NSMakeRange(0, text.length) options:0 usingBlock:^(UIColor *color, NSRange range, __unused BOOL *stop) {
+        CGFloat white = 0.0, alpha = 0.0;
+        if ([color getWhite:&white alpha:&alpha] && alpha > 0.95) lit += range.length;
+    }];
+    return lit;
+}
+
+static UILabel *WideMainLabel(YTMUSyncedLyricsView *view, NSUInteger line) {
+    NSArray *lines = [view valueForKey:@"lineViews"];
+    return line < lines.count ? [lines[line] valueForKey:@"mainLabel"] : nil;
+}
+
+// The current line follows its words wherever they are timed, the way the
+// lyrics scroll wherever lines are timed: there is no switch for it. A line
+// timed only as a whole lights all at once (guessing from the line's length
+// was what looked wrong).
+YTMU_TEST(LyricsWide_karaoke_fillsTimedWords_lightsUntimedLinesWhole) {
+    YTMU_ASSERT(YTMUSettingsBuiltInDefaults()[@"lyricsKaraoke"] == nil, "no karaoke setting");
+    WideSettings(nil);
+    [[YTMULyricsManager sharedManager] setValue:@[] forKey:@"providers"];
+    // "Karaoke line N": Karaoke, line and N each sung for 300 ms from the
+    // line's start; line 7 has no word times.
+    YTMULyricsResult *result = YTMUTestWordTimedResult(@"Karaoke", @"Fill Song", @"Artist", 12);
+    result.lines[6].words = @[];
+    WideInstall(result);
+    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
+    window.hidden = NO;
+    YTMUSyncedLyricsView *view = [[YTMUSyncedLyricsView alloc] initWithFrame:CGRectMake(0, 0, 390, 600)];
+    [window addSubview:view];
+    view.hidden = NO;
+    YTMU_ASSERT(WideLyricsFollow(view, 4, 3.0), "setup: line 4 current");
+    UILabel *line = WideMainLabel(view, 4);
+    YTMU_ASSERT_EQ_INT(line.attributedText.length, 14);
+    [[YTMULyricsPlaybackState sharedState] notePlaybackTimeMs:4150.0];
+    YTMU_ASSERT(YTMUTestWaitUntil(1.0, ^BOOL{ return WideLitCharacters(line) == 3; }),
+                "half of \"Karaoke\" (%lu of 14)", (unsigned long)WideLitCharacters(line));
+    [[YTMULyricsPlaybackState sharedState] notePlaybackTimeMs:4450.0];
+    YTMU_ASSERT(YTMUTestWaitUntil(1.0, ^BOOL{ return WideLitCharacters(line) == 10; }),
+                "\"Karaoke\" and half of \"line\" (%lu of 14)", (unsigned long)WideLitCharacters(line));
+    [[YTMULyricsPlaybackState sharedState] notePlaybackTimeMs:4950.0];
+    YTMU_ASSERT(YTMUTestWaitUntil(1.0, ^BOOL{ return WideLitCharacters(line) == 14; }), "all of it once the last word is sung");
+    // (Other lines are dimmed by the line's alpha, not by their text.)
+    [[YTMULyricsPlaybackState sharedState] notePlaybackTimeMs:6100.0];
+    YTMU_ASSERT(YTMUTestWaitUntil(1.0, ^BOOL{
+        return [[view valueForKey:@"activeIndex"] integerValue] == 6 && WideLitCharacters(WideMainLabel(view, 6)) == 14;
+    }), "a line without word times lights whole the moment it starts");
+    [[YTMULyricsPlaybackState sharedState] notePlaybackTimeMs:7050.0];
+    YTMU_ASSERT(YTMUTestWaitUntil(1.0, ^BOOL{
+        return [[view valueForKey:@"activeIndex"] integerValue] == 7 && WideLitCharacters(WideMainLabel(view, 7)) <= 1;
+    }), "a timed line starts from its first word");
+    [view removeFromSuperview];
+    window.hidden = YES;
+}
