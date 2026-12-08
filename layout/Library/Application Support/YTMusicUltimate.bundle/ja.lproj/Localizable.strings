@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "APIキー";
 "TRANSLATION_MODEL" = "モデル";
 "TRANSLATION_BASE_URL" = "ベースURL";
-"TRANSLATION_CLEAR_CACHE" = "歌詞と翻訳キャッシュを削除";
+"TRANSLATION_CLEAR_CACHE" = "キャッシュを削除…";
 "PROVIDER_GOOGLE" = "Google 翻訳";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "Last.fmに送信";
-"SCROBBLE_LASTFM_FOOTER" = "last.fm/api/account/createでAPIアプリを登録し、API keyとsecretをここに貼り付けてから「認証」をタップしてください。";
+"SCROBBLE_LASTFM_FOOTER" = "last.fm/api/account/createでAPIアプリを登録し、API keyとsecretをここに貼り付けてから「認証」をタップしてください。2026年12月以降、新しいキーの作成にはLast.fm Proが必要です。既存のキーはProなしでもScrobbleを続けられます。";
 "SCROBBLE_API_KEY" = "APIキー";
 "SCROBBLE_API_SECRET" = "APIシークレット";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "認証";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "モデルは正常です";
 "TRANSLATION_TEST_FAILED" = "テスト失敗";
 "TRANSLATION_TEST_NO_PROVIDER" = "先にプロバイダーを選び API キーを入力してください";
+
+"LYRICS_LOOKUP_MODEL" = "歌詞検索モデル";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "翻訳と同じ";
+"LYRICS_LOOKUP_NO_AI" = "AI を使わない";
+"LYRICS_LOOKUP_FOOTER" = "歌詞を探すときに曲名を整え、動画の説明欄から歌詞を読み取る AI です。「翻訳と同じ」は翻訳のプロバイダーとモデルを使います。翻訳を Google 翻訳に切り替えても、検索はそれまでの AI を使い続けます。ほかのプロバイダーの APIキーはここで直接入力できます。そのプロバイダーで翻訳するときと同じキーです。";
+"CACHE_CLEAR_MESSAGE" = "保存された結果だけを削除します。設定と API キーはそのままです。";
+"CACHE_CLEAR_CURRENT_SONG" = "この曲（もう一度検索）";
+"CACHE_CLEAR_LYRICS" = "歌詞";
+"CACHE_CLEAR_TRANSLATIONS" = "翻訳";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "失敗した翻訳のみ";
+"CACHE_CLEAR_AI_LOOKUP" = "AI 検索結果";
+"CACHE_CLEAR_ALL" = "すべて";
+"CACHE_CLEARED_COUNT_FORMAT" = "保存データを %lu 件削除しました。";
+"CACHE_CLEARED_SONG_FORMAT" = "この曲の保存データを %lu 件削除しました。もう一度検索しています。";

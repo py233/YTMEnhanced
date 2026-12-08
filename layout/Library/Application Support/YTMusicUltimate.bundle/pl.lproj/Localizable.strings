@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "Klucz API";
 "TRANSLATION_MODEL" = "Model";
 "TRANSLATION_BASE_URL" = "Bazowy URL";
-"TRANSLATION_CLEAR_CACHE" = "Wyczyść pamięć tekstu i tłumaczeń";
+"TRANSLATION_CLEAR_CACHE" = "Wyczyść pamięć podręczną…";
 "PROVIDER_GOOGLE" = "Tłumacz Google";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "Wyślij do Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "Zarejestruj aplikację API na last.fm/api/account/create, wklej tutaj API key i secret, a następnie naciśnij Uwierzytelnij.";
+"SCROBBLE_LASTFM_FOOTER" = "Zarejestruj aplikację API na last.fm/api/account/create, wklej tutaj API key i secret, a następnie naciśnij Uwierzytelnij. Od grudnia 2026 utworzenie klucza wymaga Last.fm Pro; klucz, który już masz, nadal scrobbluje bez niego.";
 "SCROBBLE_API_KEY" = "Klucz API";
 "SCROBBLE_API_SECRET" = "Sekret API";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "Uwierzytelnij";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "Model działa";
 "TRANSLATION_TEST_FAILED" = "Test nieudany";
 "TRANSLATION_TEST_NO_PROVIDER" = "Najpierw wybierz dostawcę i wprowadź klucz API";
+
+"LYRICS_LOOKUP_MODEL" = "Model wyszukiwania tekstów";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "Taki sam jak do tłumaczenia";
+"LYRICS_LOOKUP_NO_AI" = "Bez AI";
+"LYRICS_LOOKUP_FOOTER" = "AI, która podczas wyszukiwania tekstów porządkuje tytuły utworów i odczytuje teksty z opisów filmów. „Taki sam jak do tłumaczenia” używa dostawcy i modelu tłumaczenia. Po przełączeniu tłumaczenia na Tłumacza Google wyszukiwanie zostaje przy dotychczasowej AI. Klucz API innego dostawcy można wpisać bezpośrednio tutaj — to ten sam klucz, którego ten dostawca używa do tłumaczenia.";
+"CACHE_CLEAR_MESSAGE" = "Usuwane są tylko zapisane wyniki. Ustawienia i klucze API pozostają.";
+"CACHE_CLEAR_CURRENT_SONG" = "Ten utwór (wyszukaj ponownie)";
+"CACHE_CLEAR_LYRICS" = "Teksty";
+"CACHE_CLEAR_TRANSLATIONS" = "Tłumaczenia";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "Tylko nieudane tłumaczenia";
+"CACHE_CLEAR_AI_LOOKUP" = "Wyniki wyszukiwania AI";
+"CACHE_CLEAR_ALL" = "Wszystko";
+"CACHE_CLEARED_COUNT_FORMAT" = "Usunięto zapisane wpisy: %lu.";
+"CACHE_CLEARED_SONG_FORMAT" = "Usunięto zapisane wpisy tego utworu: %lu. Trwa ponowne wyszukiwanie.";

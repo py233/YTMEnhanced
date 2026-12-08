@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "API anahtarı";
 "TRANSLATION_MODEL" = "Model";
 "TRANSLATION_BASE_URL" = "Temel URL";
-"TRANSLATION_CLEAR_CACHE" = "Şarkı sözü ve çeviri önbelleğini temizle";
+"TRANSLATION_CLEAR_CACHE" = "Önbelleği temizle…";
 "PROVIDER_GOOGLE" = "Google Çeviri";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "Last.fm'e gönder";
-"SCROBBLE_LASTFM_FOOTER" = "last.fm/api/account/create adresinde bir API uygulaması oluştur, API key ile secret'ı buraya yapıştır ve Kimlik Doğrula'ya dokun.";
+"SCROBBLE_LASTFM_FOOTER" = "last.fm/api/account/create adresinde bir API uygulaması oluştur, API key ile secret'ı buraya yapıştır ve Kimlik Doğrula'ya dokun. Aralık 2026'dan beri yeni bir anahtar oluşturmak Last.fm Pro gerektiriyor; mevcut anahtarın Pro olmadan da scrobble göndermeye devam eder.";
 "SCROBBLE_API_KEY" = "API anahtarı";
 "SCROBBLE_API_SECRET" = "API gizli anahtarı";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "Kimlik doğrula";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "Model çalışıyor";
 "TRANSLATION_TEST_FAILED" = "Test başarısız";
 "TRANSLATION_TEST_NO_PROVIDER" = "Önce bir sağlayıcı seç ve API anahtarı gir";
+
+"LYRICS_LOOKUP_MODEL" = "Şarkı sözü arama modeli";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "Çeviriyle aynı";
+"LYRICS_LOOKUP_NO_AI" = "Yapay zekâ yok";
+"LYRICS_LOOKUP_FOOTER" = "Şarkı sözleri aranırken şarkı adlarını düzenleyen ve sözleri video açıklamalarından okuyan yapay zekâ. “Çeviriyle aynı”, çevirinin sağlayıcısını ve modelini kullanır. Çeviri Google Çeviri’ye geçirildiğinde arama önceki yapay zekâyla devam eder. Başka bir sağlayıcının API anahtarı doğrudan buraya girilebilir; o sağlayıcının çeviride kullandığı anahtarın aynısıdır.";
+"CACHE_CLEAR_MESSAGE" = "Yalnızca kaydedilen sonuçlar silinir. Ayarlar ve API anahtarları kalır.";
+"CACHE_CLEAR_CURRENT_SONG" = "Bu şarkı (yeniden ara)";
+"CACHE_CLEAR_LYRICS" = "Şarkı sözleri";
+"CACHE_CLEAR_TRANSLATIONS" = "Çeviriler";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "Yalnızca başarısız çeviriler";
+"CACHE_CLEAR_AI_LOOKUP" = "Yapay zekâ arama sonuçları";
+"CACHE_CLEAR_ALL" = "Tümü";
+"CACHE_CLEARED_COUNT_FORMAT" = "%lu kayıtlı giriş silindi.";
+"CACHE_CLEARED_SONG_FORMAT" = "Bu şarkı için %lu kayıtlı giriş silindi. Yeniden aranıyor.";

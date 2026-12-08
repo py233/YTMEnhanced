@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "Khóa API";
 "TRANSLATION_MODEL" = "Mô hình";
 "TRANSLATION_BASE_URL" = "URL gốc";
-"TRANSLATION_CLEAR_CACHE" = "Xóa bộ nhớ đệm lời bài hát và bản dịch";
+"TRANSLATION_CLEAR_CACHE" = "Xóa bộ nhớ đệm…";
 "PROVIDER_GOOGLE" = "Google Dịch";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "Gửi đến Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "Đăng ký một ứng dụng API tại last.fm/api/account/create, dán API key và secret vào đây, rồi nhấn Xác thực.";
+"SCROBBLE_LASTFM_FOOTER" = "Đăng ký một ứng dụng API tại last.fm/api/account/create, dán API key và secret vào đây, rồi nhấn Xác thực. Từ tháng 12/2026, tạo key mới cần Last.fm Pro; key bạn đã có vẫn tiếp tục scrobble mà không cần Pro.";
 "SCROBBLE_API_KEY" = "Khóa API";
 "SCROBBLE_API_SECRET" = "Mã bí mật API";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "Xác thực";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "Mô hình hoạt động";
 "TRANSLATION_TEST_FAILED" = "Kiểm tra thất bại";
 "TRANSLATION_TEST_NO_PROVIDER" = "Chọn nhà cung cấp và nhập khóa API trước";
+
+"LYRICS_LOOKUP_MODEL" = "Mô hình tìm lời bài hát";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "Giống bản dịch";
+"LYRICS_LOOKUP_NO_AI" = "Không dùng AI";
+"LYRICS_LOOKUP_FOOTER" = "AI dùng để chỉnh lại tên bài hát và đọc lời bài hát từ phần mô tả video khi tìm lời. “Giống bản dịch” dùng nhà cung cấp và mô hình của bản dịch. Khi chuyển bản dịch sang Google Dịch, phần tìm lời vẫn dùng AI trước đó. Có thể nhập khóa API của nhà cung cấp khác ngay tại đây — đó cũng là khóa nhà cung cấp ấy dùng để dịch.";
+"CACHE_CLEAR_MESSAGE" = "Chỉ xóa kết quả đã lưu. Cài đặt và khóa API được giữ nguyên.";
+"CACHE_CLEAR_CURRENT_SONG" = "Bài hát này (tìm lại)";
+"CACHE_CLEAR_LYRICS" = "Lời bài hát";
+"CACHE_CLEAR_TRANSLATIONS" = "Bản dịch";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "Chỉ bản dịch bị lỗi";
+"CACHE_CLEAR_AI_LOOKUP" = "Kết quả tìm bằng AI";
+"CACHE_CLEAR_ALL" = "Tất cả";
+"CACHE_CLEARED_COUNT_FORMAT" = "Đã xóa %lu mục đã lưu.";
+"CACHE_CLEARED_SONG_FORMAT" = "Đã xóa %lu mục đã lưu của bài hát này. Đang tìm lại.";

@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "API raktas";
 "TRANSLATION_MODEL" = "Modelis";
 "TRANSLATION_BASE_URL" = "Bazinis URL";
-"TRANSLATION_CLEAR_CACHE" = "Išvalyti dainų žodžių ir vertimo talpyklą";
+"TRANSLATION_CLEAR_CACHE" = "Išvalyti talpyklą…";
 "PROVIDER_GOOGLE" = "Google vertėjas";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "Siųsti į Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "Užregistruok API programą adresu last.fm/api/account/create, įklijuok API key ir secret čia, tada paliesk Patvirtinti.";
+"SCROBBLE_LASTFM_FOOTER" = "Užregistruok API programą adresu last.fm/api/account/create, įklijuok API key ir secret čia, tada paliesk Patvirtinti. Nuo 2026 m. gruodžio naujam raktui sukurti reikia Last.fm Pro; jau turimu raktu klausymai ir toliau siunčiami be jo.";
 "SCROBBLE_API_KEY" = "API raktas";
 "SCROBBLE_API_SECRET" = "API paslaptis";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "Patvirtinti";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "Modelis veikia";
 "TRANSLATION_TEST_FAILED" = "Patikrinimas nepavyko";
 "TRANSLATION_TEST_NO_PROVIDER" = "Pirma pasirinkite tiekėją ir įveskite API raktą";
+
+"LYRICS_LOOKUP_MODEL" = "Dainų žodžių paieškos modelis";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "Kaip vertimo";
+"LYRICS_LOOKUP_NO_AI" = "Be DI";
+"LYRICS_LOOKUP_FOOTER" = "DI, kuris ieškant dainų žodžių sutvarko dainų pavadinimus ir nuskaito žodžius iš vaizdo įrašų aprašymų. „Kaip vertimo“ naudoja vertimo teikėją ir modelį. Perjungus vertimą į Google vertėją, paieška lieka su anksčiau naudotu DI. Kito teikėjo API raktą galima įvesti čia pat – tai tas pats raktas, kurį tas teikėjas naudoja vertimui.";
+"CACHE_CLEAR_MESSAGE" = "Šalinami tik išsaugoti rezultatai. Nustatymai ir API raktai lieka.";
+"CACHE_CLEAR_CURRENT_SONG" = "Ši daina (ieškoti iš naujo)";
+"CACHE_CLEAR_LYRICS" = "Dainų žodžiai";
+"CACHE_CLEAR_TRANSLATIONS" = "Vertimai";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "Tik nepavykę vertimai";
+"CACHE_CLEAR_AI_LOOKUP" = "DI paieškos rezultatai";
+"CACHE_CLEAR_ALL" = "Viskas";
+"CACHE_CLEARED_COUNT_FORMAT" = "Pašalinta išsaugotų įrašų: %lu.";
+"CACHE_CLEARED_SONG_FORMAT" = "Pašalinta šios dainos išsaugotų įrašų: %lu. Ieškoma iš naujo.";

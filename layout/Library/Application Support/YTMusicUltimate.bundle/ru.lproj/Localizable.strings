@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "API-ключ";
 "TRANSLATION_MODEL" = "Модель";
 "TRANSLATION_BASE_URL" = "Базовый URL";
-"TRANSLATION_CLEAR_CACHE" = "Очистить кеш текста и переводов";
+"TRANSLATION_CLEAR_CACHE" = "Очистить кеш…";
 "PROVIDER_GOOGLE" = "Google Переводчик";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "Отправлять на Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "Зарегистрируй API-приложение на last.fm/api/account/create, вставь сюда API key и secret, затем нажми «Войти».";
+"SCROBBLE_LASTFM_FOOTER" = "Зарегистрируй API-приложение на last.fm/api/account/create, вставь сюда API key и secret, затем нажми «Войти». С декабря 2026 года для создания ключа нужен Last.fm Pro; уже имеющийся ключ продолжает скробблить и без него.";
 "SCROBBLE_API_KEY" = "Ключ API";
 "SCROBBLE_API_SECRET" = "Секрет API";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "Войти";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "Модель работает";
 "TRANSLATION_TEST_FAILED" = "Проверка не удалась";
 "TRANSLATION_TEST_NO_PROVIDER" = "Сначала выберите провайдера и введите ключ API";
+
+"LYRICS_LOOKUP_MODEL" = "Модель для поиска текстов";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "Как для перевода";
+"LYRICS_LOOKUP_NO_AI" = "Без ИИ";
+"LYRICS_LOOKUP_FOOTER" = "ИИ, который при поиске текстов приводит в порядок названия песен и читает тексты из описаний видео. «Как для перевода» использует поставщика и модель перевода. Если переключить перевод на Google Переводчик, поиск останется на прежнем ИИ. API-ключ другого поставщика можно ввести прямо здесь — это тот же ключ, который этот поставщик использует для перевода.";
+"CACHE_CLEAR_MESSAGE" = "Удаляются только сохранённые результаты. Настройки и API-ключи останутся.";
+"CACHE_CLEAR_CURRENT_SONG" = "Эта песня (искать заново)";
+"CACHE_CLEAR_LYRICS" = "Тексты";
+"CACHE_CLEAR_TRANSLATIONS" = "Переводы";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "Только неудачные переводы";
+"CACHE_CLEAR_AI_LOOKUP" = "Результаты поиска ИИ";
+"CACHE_CLEAR_ALL" = "Всё";
+"CACHE_CLEARED_COUNT_FORMAT" = "Удалено сохранённых записей: %lu.";
+"CACHE_CLEARED_SONG_FORMAT" = "Удалено записей для этой песни: %lu. Идёт повторный поиск.";

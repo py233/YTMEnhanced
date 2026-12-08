@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "API 密钥";
 "TRANSLATION_MODEL" = "模型";
 "TRANSLATION_BASE_URL" = "基础 URL";
-"TRANSLATION_CLEAR_CACHE" = "清除歌词和翻译缓存";
+"TRANSLATION_CLEAR_CACHE" = "清除缓存…";
 "PROVIDER_GOOGLE" = "Google 翻译";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "发送到 Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "在 last.fm/api/account/create 申请一个 API 应用,把 API key 和 secret 粘到这里,然后点「授权」。";
+"SCROBBLE_LASTFM_FOOTER" = "在 last.fm/api/account/create 申请一个 API 应用,把 API key 和 secret 粘到这里,然后点「授权」。2026 年 12 月起新申请 key 需要 Last.fm Pro,已有的 key 不订阅也能继续上传。";
 "SCROBBLE_API_KEY" = "API 密钥";
 "SCROBBLE_API_SECRET" = "API 私密密钥";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "授权";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "模型可用";
 "TRANSLATION_TEST_FAILED" = "测试失败";
 "TRANSLATION_TEST_NO_PROVIDER" = "请先选择 provider 并填写 API key";
+
+"LYRICS_LOOKUP_MODEL" = "歌词查找模型";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "跟翻译相同";
+"LYRICS_LOOKUP_NO_AI" = "不使用 AI";
+"LYRICS_LOOKUP_FOOTER" = "查歌词时用来整理歌名、从视频简介里读出歌词的 AI。“跟翻译相同”使用翻译的服务商和模型。把翻译改成 Google 翻译时，查找会继续用原来的 AI。其他服务商的 API 密钥可以直接在这里填写，和它翻译时用的是同一个密钥。";
+"CACHE_CLEAR_MESSAGE" = "只删除保存的结果，设置和 API 密钥不受影响。";
+"CACHE_CLEAR_CURRENT_SONG" = "当前这首歌（重新查找）";
+"CACHE_CLEAR_LYRICS" = "歌词";
+"CACHE_CLEAR_TRANSLATIONS" = "翻译";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "仅翻译失败记录";
+"CACHE_CLEAR_AI_LOOKUP" = "AI 查找结果";
+"CACHE_CLEAR_ALL" = "全部";
+"CACHE_CLEARED_COUNT_FORMAT" = "已删除 %lu 条记录。";
+"CACHE_CLEARED_SONG_FORMAT" = "已删除这首歌的 %lu 条记录，正在重新查找。";

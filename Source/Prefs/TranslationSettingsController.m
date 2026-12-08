@@ -205,16 +205,17 @@
     return YTMUTranslationDefaultModelForProvider(provider);
 }
 
-- (NSArray<NSDictionary *> *)providerConfigRows {
-    NSString *provider = [self currentProvider];
-    if ([provider isEqualToString:YTMUTranslationProviderGoogle]) return @[];
+// The API key row of an LLM provider. The translation section and the
+// lookup section show the same setting, so a key typed in one is the key
+// the other uses.
+- (NSDictionary *)apiKeyRowForProvider:(NSString *)provider {
+    return @{@"title": LOC(@"TRANSLATION_API_KEY"), @"key": [@"translationApiKey_" stringByAppendingString:provider], @"secure": @(YES), @"fallback": @""};
+}
+
+// Where an LLM provider's requests go: its base URL, or OpenCode's plan.
+// Shared between the two sections like the key.
+- (NSArray<NSDictionary *> *)endpointRowsForProvider:(NSString *)provider {
     NSMutableArray *rows = [NSMutableArray array];
-    [rows addObject:@{@"title": LOC(@"TRANSLATION_API_KEY"), @"key": [@"translationApiKey_" stringByAppendingString:provider], @"secure": @(YES), @"fallback": @""}];
-    // Model is a tappable picker row (type=model): tapping fetches the
-    // provider's available models from its /models endpoint and shows
-    // a chooser, with a manual-entry fallback for relays with custom
-    // names or when the fetch fails.
-    [rows addObject:@{@"title": LOC(@"TRANSLATION_MODEL"), @"key": [@"translationModel_" stringByAppendingString:provider], @"secure": @(NO), @"fallback": [self modelFallbackForProvider:provider], @"type": @"model"}];
     // Base URL override is available for every API-based provider so
     // users can route through OpenRouter / Cloudflare AI Gateway /
     // self-hosted proxies for any of them. Each provider has its own
@@ -230,10 +231,74 @@
         // picks each model's API under it.
         [rows addObject:@{@"title": LOC(@"TRANSLATION_OPENCODE_PLAN"), @"key": @"translationOpenCodePlan", @"type": @"plan"}];
     }
+    return rows;
+}
+
+- (NSArray<NSDictionary *> *)providerConfigRows {
+    NSString *provider = [self currentProvider];
+    if ([provider isEqualToString:YTMUTranslationProviderGoogle]) return @[];
+    NSMutableArray *rows = [NSMutableArray arrayWithObject:[self apiKeyRowForProvider:provider]];
+    // Model is a tappable picker row (type=model): tapping fetches the
+    // provider's available models from its /models endpoint and shows
+    // a chooser, with a manual-entry fallback for relays with custom
+    // names or when the fetch fails.
+    [rows addObject:@{@"title": LOC(@"TRANSLATION_MODEL"), @"key": [@"translationModel_" stringByAppendingString:provider], @"secure": @(NO), @"fallback": [self modelFallbackForProvider:provider], @"type": @"model"}];
+    [rows addObjectsFromArray:[self endpointRowsForProvider:provider]];
     // Availability test button: fires a one-shot completion with the
     // current key/model/baseURL through the real provider path and
     // reports whether the model actually answers.
     [rows addObject:@{@"type": @"test"}];
+    return rows;
+}
+
+#pragma mark - Lyrics lookup model
+
+// Section 5: which LLM the lyrics lookup asks (-[YTMUTranslator
+// lyricsLookupLLMProvider]). "Same as translation" ("No AI" while that is
+// Google Translate) or any LLM provider. A provider gets its own model row
+// and test row; one that is not the translation provider also shows its
+// key and base URL / plan rows here, so it can be set up without switching
+// the translation to it (they are the same settings the translation uses).
+- (NSString *)lookupProvider {
+    NSString *provider = [self stringSetting:@"lyricsLookupProvider" fallback:YTMULyricsLookupSameAsTranslation];
+    NSArray *valid = @[YTMUTranslationProviderAnthropic, YTMUTranslationProviderGemini, YTMUTranslationProviderOpenAI, YTMUTranslationProviderOpenCode];
+    return [valid containsObject:provider] ? provider : YTMULyricsLookupSameAsTranslation;
+}
+
+- (NSString *)lookupSameAsTranslationTitle {
+    // Same as Google Translate is no AI at all; say so rather than make
+    // "same as translation" look like a working lookup.
+    if ([[self currentProvider] isEqualToString:YTMUTranslationProviderGoogle]) return LOC(@"LYRICS_LOOKUP_NO_AI");
+    return LOC(@"LYRICS_LOOKUP_SAME_AS_TRANSLATION");
+}
+
+- (NSArray<NSDictionary *> *)lookupProviderOptions {
+    NSMutableArray *options = [NSMutableArray arrayWithObject:@{@"key": YTMULyricsLookupSameAsTranslation, @"title": [self lookupSameAsTranslationTitle]}];
+    for (NSDictionary *option in [self translationProviderOptions]) {
+        if ([option[@"key"] isEqualToString:YTMUTranslationProviderGoogle]) continue;
+        [options addObject:option];
+    }
+    return options;
+}
+
+- (NSString *)lookupProviderTitle {
+    NSString *provider = [self lookupProvider];
+    if ([provider isEqualToString:YTMULyricsLookupSameAsTranslation]) return [self lookupSameAsTranslationTitle];
+    return [self titleForKey:provider inOptions:[self translationProviderOptions] fallback:provider];
+}
+
+- (NSArray<NSDictionary *> *)lookupRows {
+    NSMutableArray *rows = [NSMutableArray arrayWithObject:@{@"type": @"lookupProvider"}];
+    NSString *provider = [self lookupProvider];
+    if ([provider isEqualToString:YTMULyricsLookupSameAsTranslation]) return rows;
+    // Empty means "that provider's translation model", which the row shows.
+    BOOL ownConnection = ![provider isEqualToString:[self currentProvider]];
+    if (ownConnection) [rows addObject:[self apiKeyRowForProvider:provider]];
+    NSString *translationModel = [self stringSetting:[@"translationModel_" stringByAppendingString:provider] fallback:[self modelFallbackForProvider:provider]];
+    [rows addObject:@{@"title": LOC(@"TRANSLATION_MODEL"), @"key": [@"lyricsLookupModel_" stringByAppendingString:provider],
+                      @"fallback": translationModel, @"provider": provider, @"type": @"model", @"emptyIsFallback": @YES}];
+    if (ownConnection) [rows addObjectsFromArray:[self endpointRowsForProvider:provider]];
+    [rows addObject:@{@"type": @"lookupTest"}];
     return rows;
 }
 
@@ -299,7 +364,11 @@
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 7;
+    return 8;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    return section == 5 ? LOC(@"LYRICS_LOOKUP_FOOTER") : nil;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -308,8 +377,9 @@
     if (section == 2) return 1;
     if (section == 3) return 2;
     if (section == 4) return [self providerConfigRows].count;
-    if (section == 5) return 1;
+    if (section == 5) return [self lookupRows].count;
     if (section == 6) return 1;
+    if (section == 7) return 1;
     return 0;
 }
 
@@ -344,9 +414,12 @@
         return [self choiceCellWithTitle:LOC(@"TRANSLATION_TARGET_LANG") detail:[self languageTitleForCode:language]];
     }
 
-    if (indexPath.section == 4) {
-        NSArray *rows = [self providerConfigRows];
+    if (indexPath.section == 4 || indexPath.section == 5) {
+        NSArray *rows = indexPath.section == 4 ? [self providerConfigRows] : [self lookupRows];
         NSDictionary *row = rows[indexPath.row];
+        if ([row[@"type"] isEqualToString:@"lookupProvider"]) {
+            return [self choiceCellWithTitle:LOC(@"LYRICS_LOOKUP_MODEL") detail:[self lookupProviderTitle]];
+        }
         // Model row: render as a tappable Value1 cell showing the
         // current model, with a disclosure chevron. Tap handling is in
         // didSelectRowAtIndexPath (fetch + chooser).
@@ -364,7 +437,7 @@
             NSString *plan = [self stringSetting:row[@"key"] fallback:YTMUOpenCodePlanGo];
             return [self choiceCellWithTitle:row[@"title"] detail:[self titleForKey:plan inOptions:[self openCodePlanOptions] fallback:plan]];
         }
-        if ([row[@"type"] isEqualToString:@"test"]) {
+        if ([row[@"type"] isEqualToString:@"test"] || [row[@"type"] isEqualToString:@"lookupTest"]) {
             UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"modelTestCell"];
             cell.textLabel.text = LOC(@"TRANSLATION_TEST_MODEL");
             cell.textLabel.textColor = [UIColor systemBlueColor];
@@ -405,12 +478,13 @@
 }
 
 - (BOOL)tableView:(UITableView *)tableView shouldHighlightRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == 4) {
-        if (indexPath.row >= (NSInteger)[self providerConfigRows].count) return NO;
-        NSString *type = [self providerConfigRows][indexPath.row][@"type"];
-        return [type isEqualToString:@"model"] || [type isEqualToString:@"test"] || [type isEqualToString:@"plan"];
+    if (indexPath.section == 4 || indexPath.section == 5) {
+        NSArray *rows = indexPath.section == 4 ? [self providerConfigRows] : [self lookupRows];
+        if (indexPath.row >= (NSInteger)rows.count) return NO;
+        NSString *type = rows[indexPath.row][@"type"];
+        return [@[@"model", @"test", @"plan", @"lookupProvider", @"lookupTest"] containsObject:type ?: @""];
     }
-    return indexPath.section == 1 || indexPath.section == 3 || indexPath.section == 6;
+    return indexPath.section == 1 || indexPath.section == 3 || indexPath.section == 7;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -433,10 +507,30 @@
                 [self showOptionPickerWithTitle:rows[indexPath.row][@"title"]
                                             key:rows[indexPath.row][@"key"]
                                         options:[self openCodePlanOptions]
-                                 reloadSections:[NSIndexSet indexSetWithIndex:4]];
+                                 reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(4, 2)]];
             }
         }
-    } else if (indexPath.section == 6) {
+    } else if (indexPath.section == 5) {
+        NSArray *rows = [self lookupRows];
+        if (indexPath.row < (NSInteger)rows.count) {
+            NSString *type = rows[indexPath.row][@"type"];
+            if ([type isEqualToString:@"lookupProvider"]) {
+                [self showOptionPickerWithTitle:LOC(@"LYRICS_LOOKUP_MODEL")
+                                            key:@"lyricsLookupProvider"
+                                        options:[self lookupProviderOptions]
+                                 reloadSections:[NSIndexSet indexSetWithIndex:5]];
+            } else if ([type isEqualToString:@"model"]) {
+                [self showModelPickerForRow:rows[indexPath.row] atIndexPath:indexPath];
+            } else if ([type isEqualToString:@"plan"]) {
+                [self showOptionPickerWithTitle:rows[indexPath.row][@"title"]
+                                            key:rows[indexPath.row][@"key"]
+                                        options:[self openCodePlanOptions]
+                                 reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(4, 2)]];
+            } else if ([type isEqualToString:@"lookupTest"]) {
+                [self runModelTestAtIndexPath:indexPath];
+            }
+        }
+    } else if (indexPath.section == 7) {
         [self clearCaches];
     }
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
@@ -471,10 +565,31 @@
 }
 
 - (void)showProviderPicker {
-    [self showOptionPickerWithTitle:LOC(@"TRANSLATION_PROVIDER")
-                                key:@"translationProvider"
-                            options:[self translationProviderOptions]
-                     reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(3, 2)]];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:LOC(@"TRANSLATION_PROVIDER") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSDictionary *option in [self translationProviderOptions]) {
+        NSString *value = option[@"key"];
+        [alert addAction:[UIAlertAction actionWithTitle:option[@"title"] style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            [self selectTranslationProvider:value];
+        }]];
+    }
+    [alert addAction:[UIAlertAction actionWithTitle:LOC(@"CANCEL") style:UIAlertActionStyleCancel handler:nil]];
+    alert.popoverPresentationController.sourceView = self.view;
+    alert.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width / 2.0, self.view.bounds.size.height / 2.0, 1, 1);
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+// Moving the translation from an AI to Google Translate keeps the lyrics
+// lookup on that AI (YTMULyricsLookupProviderAfterTranslationSwitch): its
+// key, model and plan are already set up, and the lookup should not go
+// quiet because the translation changed.
+- (void)selectTranslationProvider:(NSString *)provider {
+    NSString *previous = [self currentProvider];
+    NSString *lookup = [self stringSetting:@"lyricsLookupProvider" fallback:YTMULyricsLookupSameAsTranslation];
+    NSString *nextLookup = YTMULyricsLookupProviderAfterTranslationSwitch(previous, provider, lookup);
+    NSMutableDictionary *values = [NSMutableDictionary dictionaryWithObject:provider forKey:@"translationProvider"];
+    if (![nextLookup isEqualToString:lookup]) values[@"lyricsLookupProvider"] = nextLookup;
+    [self setSettings:values notificationKey:@"translationProvider"];
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(3, 3)] withRowAnimation:UITableViewRowAnimationAutomatic];
 }
 
 - (void)showLanguagePicker {
@@ -495,9 +610,12 @@
 // /models endpoint, then push a searchable-style chooser (reusing the
 // language list controller) with a manual-entry fallback at the top.
 - (void)showModelPickerForRow:(NSDictionary *)row atIndexPath:(NSIndexPath *)indexPath {
-    NSString *provider = [self currentProvider];
+    NSString *provider = row[@"provider"] ?: [self currentProvider];
     NSString *modelKey = row[@"key"];
     NSString *fallback = row[@"fallback"];
+    // A lookup model left empty follows that provider's translation model.
+    NSString *stored = [row[@"emptyIsFallback"] boolValue] ? @"" : fallback;
+    NSIndexSet *sections = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(4, 2)];
 
     // Spinner on the cell while fetching.
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
@@ -519,7 +637,7 @@
             NSString *msg = error.localizedDescription ?: @"";
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:LOC(@"TRANSLATION_MODEL_FETCH_FAILED") message:msg preferredStyle:UIAlertControllerStyleAlert];
             [alert addAction:[UIAlertAction actionWithTitle:LOC(@"TRANSLATION_MODEL_ENTER_MANUALLY") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-                [strongSelf showManualModelEntryForKey:modelKey fallback:fallback];
+                [strongSelf showManualModelEntryForKey:modelKey fallback:fallback stored:stored];
             }]];
             [alert addAction:[UIAlertAction actionWithTitle:LOC(@"CANCEL") style:UIAlertActionStyleCancel handler:nil]];
             [strongSelf presentViewController:alert animated:YES completion:nil];
@@ -540,17 +658,19 @@
             typeof(self) s = weakSelf;
             if (!s) return;
             if ([code isEqualToString:@"__manual__"]) {
-                [s showManualModelEntryForKey:modelKey fallback:fallback];
+                [s showManualModelEntryForKey:modelKey fallback:fallback stored:stored];
                 return;
             }
             [s setSetting:code forKey:modelKey];
-            [s.tableView reloadSections:[NSIndexSet indexSetWithIndex:4] withRowAnimation:UITableViewRowAnimationAutomatic];
+            [s.tableView reloadSections:sections withRowAnimation:UITableViewRowAnimationAutomatic];
         };
         [strongSelf.navigationController pushViewController:picker animated:YES];
     }];
 }
 
-- (void)showManualModelEntryForKey:(NSString *)modelKey fallback:(NSString *)fallback {
+// `stored` is what an empty entry saves: the fallback model, or "" for a
+// lookup model that then follows the translation model.
+- (void)showManualModelEntryForKey:(NSString *)modelKey fallback:(NSString *)fallback stored:(NSString *)stored {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:LOC(@"TRANSLATION_MODEL") message:nil preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.text = [self stringSetting:modelKey fallback:fallback];
@@ -563,8 +683,8 @@
     [alert addAction:[UIAlertAction actionWithTitle:LOC(@"DONE") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         typeof(self) s = weakSelf;
         NSString *value = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        [s setSetting:(value.length ? value : fallback) forKey:modelKey];
-        [s.tableView reloadSections:[NSIndexSet indexSetWithIndex:4] withRowAnimation:UITableViewRowAnimationAutomatic];
+        [s setSetting:(value.length ? value : stored) forKey:modelKey];
+        [s.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(4, 2)] withRowAnimation:UITableViewRowAnimationAutomatic];
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:LOC(@"CANCEL") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -674,7 +794,11 @@
 // deprecated/unavailable model names, and relay misconfig before the
 // user discovers them mid-song.
 - (void)runModelTestAtIndexPath:(NSIndexPath *)indexPath {
-    id<YTMULLMCompletionProvider> llm = [[YTMUTranslator sharedTranslator] currentLLMCompletionProvider];
+    YTMUTranslator *translator = [YTMUTranslator sharedTranslator];
+    BOOL lookup = indexPath.section == 5;
+    id<YTMULLMCompletionProvider> llm = lookup ? [translator lyricsLookupLLMProvider] : [translator currentLLMCompletionProvider];
+    NSString *label = lookup ? YTMULLMModelIdentity(llm) : [translator currentProviderName];
+    if (!label.length) label = lookup ? [translator lyricsLookupProviderName] : [translator currentProviderName];
     if (!llm) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:LOC(@"TRANSLATION_TEST_FAILED") message:LOC(@"TRANSLATION_TEST_NO_PROVIDER") preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:LOC(@"DONE") style:UIAlertActionStyleDefault handler:nil]];
@@ -704,7 +828,7 @@
             NSString *msg;
             if (ok) {
                 NSString *snippet = trimmed.length > 80 ? [trimmed substringToIndex:80] : trimmed;
-                msg = [NSString stringWithFormat:@"%@ → \"%@\"", [[YTMUTranslator sharedTranslator] currentProviderName], snippet];
+                msg = [NSString stringWithFormat:@"%@ → \"%@\"", label, snippet];
             } else {
                 msg = error.localizedDescription ?: @"";
             }
@@ -715,12 +839,96 @@
     }];
 }
 
+#pragma mark - Clearing caches
+
+// Choices instead of one wipe: the song that is playing (looked up again at
+// once), one kind of stored result, or everything. Settings and keys are
+// never touched.
 - (void)clearCaches {
-    UIActivityIndicatorView *activityIndicator = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
-    [activityIndicator startAnimating];
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:6]];
-    cell.accessoryView = activityIndicator;
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+    YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
+    BOOL hasSong = manager.activeVideoId.length > 0 || manager.lastSearchInfo.videoId.length > 0;
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:LOC(@"TRANSLATION_CLEAR_CACHE")
+                                                                   message:LOC(@"CACHE_CLEAR_MESSAGE")
+                                                            preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) weakSelf = self;
+    if (hasSong) {
+        [sheet addAction:[UIAlertAction actionWithTitle:LOC(@"CACHE_CLEAR_CURRENT_SONG") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            [weakSelf setClearCacheBusy:YES];
+            [[YTMULyricsManager sharedManager] forgetCurrentSongWithCompletion:^(NSUInteger removed, BOOL hadSong) {
+                [weakSelf setClearCacheBusy:NO];
+                [weakSelf showClearedMessage:[NSString stringWithFormat:[weakSelf localizedFormat:@"CACHE_CLEARED_SONG_FORMAT" fallback:@"Removed %lu stored entries for this song. Looking it up again."], (unsigned long)removed]];
+            }];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:LOC(@"CACHE_CLEAR_LYRICS") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [weakSelf clearInBackground:^NSUInteger{
+            NSUInteger n = [[YTMULyricsCache sharedCache] clearAll];
+            [[YTMUInnerTubeDescriptionFetcher sharedFetcher] clearCache];
+            [[YTMULyricsManager sharedManager] clearRomanizationCache];
+            return n;
+        }];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:LOC(@"CACHE_CLEAR_TRANSLATIONS") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [weakSelf clearInBackground:^NSUInteger{ return [[YTMUTranslationCache sharedCache] clearAll]; }];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:LOC(@"CACHE_CLEAR_TRANSLATION_FAILURES") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [weakSelf clearInBackground:^NSUInteger{ return [[YTMUTranslationCache sharedCache] removeRememberedFailures]; }];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:LOC(@"CACHE_CLEAR_AI_LOOKUP") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [weakSelf clearInBackground:^NSUInteger{
+            [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
+            [[YTMULyricsDescriptionExtractor sharedExtractor] clearCache];
+            return NSNotFound;
+        }];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:LOC(@"CACHE_CLEAR_ALL") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        [weakSelf clearEverything];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:LOC(@"CANCEL") style:UIAlertActionStyleCancel handler:nil]];
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:7]];
+    sheet.popoverPresentationController.sourceView = cell ?: self.view;
+    sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : CGRectMake(self.view.bounds.size.width / 2.0, self.view.bounds.size.height / 2.0, 1, 1);
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (NSString *)localizedFormat:(NSString *)key fallback:(NSString *)fallback {
+    return [NSBundle.ytmu_defaultBundle localizedStringForKey:key value:fallback table:nil];
+}
+
+- (void)setClearCacheBusy:(BOOL)busy {
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:7]];
+    if (!busy) { cell.accessoryView = nil; return; }
+    UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    [spinner startAnimating];
+    cell.accessoryView = spinner;
+}
+
+- (void)showClearedMessage:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:LOC(@"DONE") message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:LOC(@"DONE") style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+// Runs `work` off the main thread; it returns how many entries it removed,
+// or NSNotFound when the store does not count them.
+- (void)clearInBackground:(NSUInteger (^)(void))work {
+    [self setClearCacheBusy:YES];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSUInteger removed = work();
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf setClearCacheBusy:NO];
+            NSString *message = removed == NSNotFound ? @""
+                : [NSString stringWithFormat:[weakSelf localizedFormat:@"CACHE_CLEARED_COUNT_FORMAT" fallback:@"Removed %lu stored entries."], (unsigned long)removed];
+            [weakSelf showClearedMessage:message];
+        });
+    });
+}
+
+- (void)clearEverything {
+    [self setClearCacheBusy:YES];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSUInteger translations = [[YTMUTranslationCache sharedCache] clearAll];
         NSUInteger lyrics = [[YTMULyricsCache sharedCache] clearAll];
         [[YTMULyricsManager sharedManager] clearRomanizationCache];
@@ -728,14 +936,10 @@
         [[YTMULyricsDescriptionExtractor sharedExtractor] clearCache];
         [[YTMUInnerTubeDescriptionFetcher sharedFetcher] clearCache];
         dispatch_async(dispatch_get_main_queue(), ^{
-            cell.accessoryView = nil;
-            NSString *format = [NSBundle.ytmu_defaultBundle localizedStringForKey:@"TRANSLATION_CACHE_CLEARED_FORMAT"
-                                                                            value:@"Lyrics: %lu\nTranslations: %lu\nRomanization: memory cleared"
-                                                                            table:nil];
-            NSString *message = [NSString stringWithFormat:format, (unsigned long)lyrics, (unsigned long)translations];
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:LOC(@"DONE") message:message preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:LOC(@"DONE") style:UIAlertActionStyleDefault handler:nil]];
-            [self presentViewController:alert animated:YES completion:nil];
+            [weakSelf setClearCacheBusy:NO];
+            NSString *format = [weakSelf localizedFormat:@"TRANSLATION_CACHE_CLEARED_FORMAT"
+                                                fallback:@"Lyrics: %lu\nTranslations: %lu\nRomanization: in-memory cache cleared"];
+            [weakSelf showClearedMessage:[NSString stringWithFormat:format, (unsigned long)lyrics, (unsigned long)translations]];
         });
     });
 }

@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "คีย์ API";
 "TRANSLATION_MODEL" = "โมเดล";
 "TRANSLATION_BASE_URL" = "URL พื้นฐาน";
-"TRANSLATION_CLEAR_CACHE" = "ล้างแคชเนื้อเพลงและคำแปล";
+"TRANSLATION_CLEAR_CACHE" = "ล้างแคช…";
 "PROVIDER_GOOGLE" = "Google Translate";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "ส่งไปยัง Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "ลงทะเบียนแอปพลิเคชัน API ที่ last.fm/api/account/create วาง API key และ secret ที่นี่ จากนั้นกดยืนยันตัวตน";
+"SCROBBLE_LASTFM_FOOTER" = "ลงทะเบียนแอปพลิเคชัน API ที่ last.fm/api/account/create วาง API key และ secret ที่นี่ จากนั้นกดยืนยันตัวตน ตั้งแต่ธันวาคม 2026 การสร้าง key ใหม่ต้องใช้ Last.fm Pro ส่วน key ที่มีอยู่แล้วยังส่ง scrobble ต่อได้โดยไม่ต้องสมัคร";
 "SCROBBLE_API_KEY" = "คีย์ API";
 "SCROBBLE_API_SECRET" = "รหัสลับ API";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "ยืนยันตัวตน";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "โมเดลใช้งานได้";
 "TRANSLATION_TEST_FAILED" = "ทดสอบไม่สำเร็จ";
 "TRANSLATION_TEST_NO_PROVIDER" = "เลือกผู้ให้บริการและกรอกคีย์ API ก่อน";
+
+"LYRICS_LOOKUP_MODEL" = "โมเดลค้นหาเนื้อเพลง";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "เหมือนกับการแปล";
+"LYRICS_LOOKUP_NO_AI" = "ไม่ใช้ AI";
+"LYRICS_LOOKUP_FOOTER" = "AI ที่ช่วยจัดชื่อเพลงให้เรียบร้อยและอ่านเนื้อเพลงจากคำอธิบายวิดีโอระหว่างค้นหาเนื้อเพลง “เหมือนกับการแปล” ใช้ผู้ให้บริการและโมเดลเดียวกับการแปล เมื่อเปลี่ยนการแปลเป็น Google Translate การค้นหาจะยังใช้ AI เดิม สามารถใส่คีย์ API ของผู้ให้บริการอื่นได้ที่นี่เลย ซึ่งเป็นคีย์เดียวกับที่ผู้ให้บริการนั้นใช้แปล";
+"CACHE_CLEAR_MESSAGE" = "ลบเฉพาะผลลัพธ์ที่บันทึกไว้ การตั้งค่าและคีย์ API ยังอยู่";
+"CACHE_CLEAR_CURRENT_SONG" = "เพลงนี้ (ค้นหาใหม่)";
+"CACHE_CLEAR_LYRICS" = "เนื้อเพลง";
+"CACHE_CLEAR_TRANSLATIONS" = "คำแปล";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "เฉพาะคำแปลที่ล้มเหลว";
+"CACHE_CLEAR_AI_LOOKUP" = "ผลการค้นหาด้วย AI";
+"CACHE_CLEAR_ALL" = "ทั้งหมด";
+"CACHE_CLEARED_COUNT_FORMAT" = "ลบรายการที่บันทึกไว้ %lu รายการแล้ว";
+"CACHE_CLEARED_SONG_FORMAT" = "ลบรายการที่บันทึกไว้ของเพลงนี้ %lu รายการแล้ว กำลังค้นหาใหม่";

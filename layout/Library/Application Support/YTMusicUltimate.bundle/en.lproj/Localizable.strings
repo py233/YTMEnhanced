@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "API key";
 "TRANSLATION_MODEL" = "Model";
 "TRANSLATION_BASE_URL" = "Base URL";
-"TRANSLATION_CLEAR_CACHE" = "Clear lyrics and translation cache";
+"TRANSLATION_CLEAR_CACHE" = "Clear cache…";
 "PROVIDER_GOOGLE" = "Google Translate";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "Send to Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "Register an API application at last.fm/api/account/create, paste the API key and secret here, then tap Authenticate.";
+"SCROBBLE_LASTFM_FOOTER" = "Register an API application at last.fm/api/account/create, paste the API key and secret here, then tap Authenticate. Since December 2026 creating a key needs Last.fm Pro; a key you already have keeps scrobbling without it.";
 "SCROBBLE_API_KEY" = "API key";
 "SCROBBLE_API_SECRET" = "API secret";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "Authenticate";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "Model is working";
 "TRANSLATION_TEST_FAILED" = "Test failed";
 "TRANSLATION_TEST_NO_PROVIDER" = "Select a provider and enter an API key first";
+
+"LYRICS_LOOKUP_MODEL" = "Lyrics lookup model";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "Same as translation";
+"LYRICS_LOOKUP_NO_AI" = "No AI";
+"LYRICS_LOOKUP_FOOTER" = "The AI that tidies up song titles and reads lyrics from video descriptions while lyrics are looked up. “Same as translation” uses the translation provider and model. Switching translation to Google Translate keeps the lookup on the AI it used. Another provider’s API key can be entered right here — it is the same key that provider’s translation uses.";
+"CACHE_CLEAR_MESSAGE" = "Only stored results are removed. Settings and API keys stay.";
+"CACHE_CLEAR_CURRENT_SONG" = "This song (look it up again)";
+"CACHE_CLEAR_LYRICS" = "Lyrics";
+"CACHE_CLEAR_TRANSLATIONS" = "Translations";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "Failed translations only";
+"CACHE_CLEAR_AI_LOOKUP" = "AI lookup results";
+"CACHE_CLEAR_ALL" = "Everything";
+"CACHE_CLEARED_COUNT_FORMAT" = "Removed %lu stored entries.";
+"CACHE_CLEARED_SONG_FORMAT" = "Removed %lu stored entries for this song. Looking it up again.";

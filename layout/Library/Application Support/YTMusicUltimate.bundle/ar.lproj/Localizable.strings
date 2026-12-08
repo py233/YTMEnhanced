@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "مفتاح API";
 "TRANSLATION_MODEL" = "النموذج";
 "TRANSLATION_BASE_URL" = "عنوان URL الأساسي";
-"TRANSLATION_CLEAR_CACHE" = "مسح ذاكرة الكلمات والترجمة المؤقتة";
+"TRANSLATION_CLEAR_CACHE" = "مسح الذاكرة المؤقتة…";
 "PROVIDER_GOOGLE" = "ترجمة Google";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "الإرسال إلى Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "سجّل تطبيق API على last.fm/api/account/create، ثم ألصق API key وsecret هنا، ثم اضغط مصادقة.";
+"SCROBBLE_LASTFM_FOOTER" = "سجّل تطبيق API على last.fm/api/account/create، ثم ألصق API key وsecret هنا، ثم اضغط مصادقة. منذ ديسمبر 2026 يتطلب إنشاء مفتاح جديد اشتراك Last.fm Pro، أما المفتاح الموجود لديك فيواصل تسجيل الاستماع (scrobble) دونه.";
 "SCROBBLE_API_KEY" = "مفتاح API";
 "SCROBBLE_API_SECRET" = "سر API";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "مصادقة";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "النموذج يعمل";
 "TRANSLATION_TEST_FAILED" = "فشل الاختبار";
 "TRANSLATION_TEST_NO_PROVIDER" = "اختر مزوّدًا وأدخل مفتاح API أولاً";
+
+"LYRICS_LOOKUP_MODEL" = "نموذج البحث عن الكلمات";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "مثل الترجمة";
+"LYRICS_LOOKUP_NO_AI" = "بدون ذكاء اصطناعي";
+"LYRICS_LOOKUP_FOOTER" = "الذكاء الاصطناعي الذي يرتّب أسماء الأغاني ويقرأ الكلمات من أوصاف الفيديوهات أثناء البحث عن الكلمات. يستخدم خيار «مثل الترجمة» مزوّد الترجمة ونموذجها. عند تحويل الترجمة إلى ترجمة Google يبقى البحث على الذكاء الاصطناعي الذي كان يستخدمه. يمكن إدخال مفتاح API لمزوّد آخر هنا مباشرة، وهو المفتاح نفسه الذي يستخدمه ذلك المزوّد للترجمة.";
+"CACHE_CLEAR_MESSAGE" = "تُحذف النتائج المحفوظة فقط. تبقى الإعدادات ومفاتيح API كما هي.";
+"CACHE_CLEAR_CURRENT_SONG" = "هذه الأغنية (البحث من جديد)";
+"CACHE_CLEAR_LYRICS" = "الكلمات";
+"CACHE_CLEAR_TRANSLATIONS" = "الترجمات";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "الترجمات الفاشلة فقط";
+"CACHE_CLEAR_AI_LOOKUP" = "نتائج البحث بالذكاء الاصطناعي";
+"CACHE_CLEAR_ALL" = "الكل";
+"CACHE_CLEARED_COUNT_FORMAT" = "تم حذف %lu من الإدخالات المحفوظة.";
+"CACHE_CLEARED_SONG_FORMAT" = "تم حذف %lu من الإدخالات المحفوظة لهذه الأغنية. جارٍ البحث من جديد.";

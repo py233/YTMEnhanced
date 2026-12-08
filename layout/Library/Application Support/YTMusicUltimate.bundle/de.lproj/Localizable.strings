@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "API-Schlüssel";
 "TRANSLATION_MODEL" = "Modell";
 "TRANSLATION_BASE_URL" = "Basis-URL";
-"TRANSLATION_CLEAR_CACHE" = "Liedtext- und Übersetzungs-Cache leeren";
+"TRANSLATION_CLEAR_CACHE" = "Cache leeren…";
 "PROVIDER_GOOGLE" = "Google Übersetzer";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "An Last.fm senden";
-"SCROBBLE_LASTFM_FOOTER" = "Registriere eine API-Anwendung unter last.fm/api/account/create, füge API key und secret hier ein und tippe dann Authentifizieren.";
+"SCROBBLE_LASTFM_FOOTER" = "Registriere eine API-Anwendung unter last.fm/api/account/create, füge API key und secret hier ein und tippe dann Authentifizieren. Seit Dezember 2026 braucht ein neuer Key Last.fm Pro; ein vorhandener Key scrobbelt auch ohne weiter.";
 "SCROBBLE_API_KEY" = "API-Schlüssel";
 "SCROBBLE_API_SECRET" = "API-Secret";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "Authentifizieren";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "Modell funktioniert";
 "TRANSLATION_TEST_FAILED" = "Test fehlgeschlagen";
 "TRANSLATION_TEST_NO_PROVIDER" = "Wähle zuerst einen Anbieter und gib einen API-Schlüssel ein";
+
+"LYRICS_LOOKUP_MODEL" = "Modell für die Liedtextsuche";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "Wie bei der Übersetzung";
+"LYRICS_LOOKUP_NO_AI" = "Keine KI";
+"LYRICS_LOOKUP_FOOTER" = "Die KI, die bei der Liedtextsuche Songtitel bereinigt und Liedtexte aus Videobeschreibungen liest. „Wie bei der Übersetzung“ nutzt Anbieter und Modell der Übersetzung. Wechselt die Übersetzung zu Google Übersetzer, bleibt die Suche bei der bisherigen KI. Den API-Schlüssel eines anderen Anbieters kannst du direkt hier eingeben – es ist derselbe Schlüssel, den dieser Anbieter für die Übersetzung nutzt.";
+"CACHE_CLEAR_MESSAGE" = "Nur gespeicherte Ergebnisse werden entfernt. Einstellungen und API-Schlüssel bleiben.";
+"CACHE_CLEAR_CURRENT_SONG" = "Dieser Song (neu suchen)";
+"CACHE_CLEAR_LYRICS" = "Liedtexte";
+"CACHE_CLEAR_TRANSLATIONS" = "Übersetzungen";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "Nur fehlgeschlagene Übersetzungen";
+"CACHE_CLEAR_AI_LOOKUP" = "KI-Suchergebnisse";
+"CACHE_CLEAR_ALL" = "Alles";
+"CACHE_CLEARED_COUNT_FORMAT" = "%lu gespeicherte Einträge entfernt.";
+"CACHE_CLEARED_SONG_FORMAT" = "%lu gespeicherte Einträge für diesen Song entfernt. Er wird neu gesucht.";

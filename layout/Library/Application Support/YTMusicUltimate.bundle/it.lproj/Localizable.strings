@@ -109,7 +109,7 @@
 "TRANSLATION_API_KEY" = "Chiave API";
 "TRANSLATION_MODEL" = "Modello";
 "TRANSLATION_BASE_URL" = "URL base";
-"TRANSLATION_CLEAR_CACHE" = "Cancella cache di testi e traduzioni";
+"TRANSLATION_CLEAR_CACHE" = "Svuota cache…";
 "PROVIDER_GOOGLE" = "Google Traduttore";
 "PROVIDER_ANTHROPIC" = "Anthropic";
 "PROVIDER_GEMINI" = "Gemini";
@@ -200,7 +200,7 @@
 
 "SCROBBLE_LASTFM_HEADER" = "Last.fm";
 "SCROBBLE_LASTFM_ENABLE" = "Invia a Last.fm";
-"SCROBBLE_LASTFM_FOOTER" = "Registra un'applicazione API su last.fm/api/account/create, incolla qui API key e secret, poi tocca Autentica.";
+"SCROBBLE_LASTFM_FOOTER" = "Registra un'applicazione API su last.fm/api/account/create, incolla qui API key e secret, poi tocca Autentica. Da dicembre 2026 creare una chiave richiede Last.fm Pro; una chiave che hai già continua a fare scrobbling anche senza.";
 "SCROBBLE_API_KEY" = "Chiave API";
 "SCROBBLE_API_SECRET" = "Segreto API";
 "SCROBBLE_LASTFM_AUTHENTICATE" = "Autentica";
@@ -237,3 +237,17 @@
 "TRANSLATION_TEST_SUCCESS" = "Il modello funziona";
 "TRANSLATION_TEST_FAILED" = "Test non riuscito";
 "TRANSLATION_TEST_NO_PROVIDER" = "Seleziona un provider e inserisci una chiave API prima";
+
+"LYRICS_LOOKUP_MODEL" = "Modello per la ricerca dei testi";
+"LYRICS_LOOKUP_SAME_AS_TRANSLATION" = "Come la traduzione";
+"LYRICS_LOOKUP_NO_AI" = "Nessuna IA";
+"LYRICS_LOOKUP_FOOTER" = "L’IA che sistema i titoli dei brani e legge i testi dalle descrizioni dei video durante la ricerca dei testi. «Come la traduzione» usa il fornitore e il modello della traduzione. Se la traduzione passa a Google Traduttore, la ricerca resta sull’IA usata finora. La chiave API di un altro fornitore si può inserire direttamente qui: è la stessa chiave che quel fornitore usa per tradurre.";
+"CACHE_CLEAR_MESSAGE" = "Vengono rimossi solo i risultati salvati. Impostazioni e chiavi API restano.";
+"CACHE_CLEAR_CURRENT_SONG" = "Questo brano (cerca di nuovo)";
+"CACHE_CLEAR_LYRICS" = "Testi";
+"CACHE_CLEAR_TRANSLATIONS" = "Traduzioni";
+"CACHE_CLEAR_TRANSLATION_FAILURES" = "Solo traduzioni non riuscite";
+"CACHE_CLEAR_AI_LOOKUP" = "Risultati della ricerca con IA";
+"CACHE_CLEAR_ALL" = "Tutto";
+"CACHE_CLEARED_COUNT_FORMAT" = "Rimosse %lu voci salvate.";
+"CACHE_CLEARED_SONG_FORMAT" = "Rimosse %lu voci salvate per questo brano. Nuova ricerca in corso.";
