@@ -50,6 +50,7 @@ static NSError *YTMUInnerTubeError(NSInteger code, NSString *message) {
 @property (nonatomic, strong) NSURLSession *session;
 @property (nonatomic, strong) YTMUPlistStore *store;
 @property (nonatomic, strong) YTMUInflightCoalescer<YTMUInnerTubeMetadataCompletion> *inflight;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSArray<NSString *> *> *localizedNames;
 @end
 
 @implementation YTMUInnerTubeDescriptionFetcher
@@ -112,6 +113,66 @@ static NSError *YTMUInnerTubeError(NSInteger code, NSString *message) {
     } forKey:videoId];
 }
 
+#pragma mark - Localized names
+
+static NSString *const YTMUInnerTubeMusicClientVersion = @"1.20251201.01.00";
+
+- (void)fetchLocalizedNamesForVideoId:(NSString *)videoId
+                             language:(NSString *)language
+                           completion:(void (^)(NSString *title, NSString *artist))completion {
+    if (!completion) return;
+    if (!videoId.length || !language.length) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(nil, nil); });
+        return;
+    }
+    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@", videoId, language];
+    NSArray<NSString *> *cached;
+    @synchronized (self) {
+        if (!self.localizedNames) self.localizedNames = [NSMutableDictionary dictionary];
+        cached = self.localizedNames[cacheKey];
+    }
+    if (cached) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(cached[0].length ? cached[0] : nil, cached[1].length ? cached[1] : nil);
+        });
+        return;
+    }
+    NSString *base = self.musicEndpointBaseURL.length ? self.musicEndpointBaseURL : @"https://music.youtube.com";
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[base stringByAppendingString:@"/youtubei/v1/player?prettyPrint=false"]]];
+    request.HTTPMethod = @"POST";
+    request.timeoutInterval = YTMUInnerTubeRequestTimeout;
+    [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    [request setValue:@"67" forHTTPHeaderField:@"X-YouTube-Client-Name"];
+    [request setValue:YTMUInnerTubeMusicClientVersion forHTTPHeaderField:@"X-YouTube-Client-Version"];
+    [request setValue:@"https://music.youtube.com" forHTTPHeaderField:@"Origin"];
+    [request setValue:@"https://music.youtube.com/" forHTTPHeaderField:@"Referer"];
+    [request setValue:language forHTTPHeaderField:@"Accept-Language"];
+    NSDictionary *body = @{
+        @"context": @{@"client": @{@"clientName": @"WEB_REMIX", @"clientVersion": YTMUInnerTubeMusicClientVersion, @"hl": language, @"gl": @"US"}},
+        @"videoId": videoId,
+    };
+    request.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
+    NSDate *start = [NSDate date];
+    NSURLSessionDataTask *task = [self.session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+        NSDictionary *json = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSDictionary *details = [json isKindOfClass:[NSDictionary class]] && [json[@"videoDetails"] isKindOfClass:[NSDictionary class]] ? json[@"videoDetails"] : nil;
+        NSString *title = [details[@"title"] isKindOfClass:[NSString class]] ? details[@"title"] : @"";
+        NSString *artist = [details[@"author"] isKindOfClass:[NSString class]] ? details[@"author"] : @"";
+        if ([artist hasSuffix:@" - Topic"]) artist = [artist substringToIndex:artist.length - 8];
+        if (details && status == 200) {
+            @synchronized (self) { self.localizedNames[cacheKey] = @[title, artist]; }
+        }
+        YTMULyricsLog(@"innertube localized names videoId=%@ hl=%@ status=%ld title=\"%@\" artist=\"%@\" err=%@ (%.2fs)",
+                      videoId, language, (long)status, title, artist, error.localizedDescription ?: @"-",
+                      [[NSDate date] timeIntervalSinceDate:start]);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(title.length ? title : nil, artist.length ? artist : nil);
+        });
+    }];
+    [task resume];
+}
+
 #pragma mark - Request building & parsing
 
 - (NSURLRequest *)requestForVideoId:(NSString *)videoId {
@@ -157,6 +218,13 @@ static NSError *YTMUInnerTubeError(NSInteger code, NSString *message) {
     // video title — what we'd see if we opened the watch page in a
     // browser). This is the primary, authoritative source.
     NSDictionary *videoDetails = json[@"videoDetails"];
+    // Without videoDetails, a playabilityStatus other than OK is YouTube not
+    // answering — LOGIN_REQUIRED "Sign in to confirm you're not a bot" is its
+    // bot check, served with HTTP 200 — not a video without a description,
+    // so it is not read (or cached) as an empty one.
+    NSDictionary *playability = [json[@"playabilityStatus"] isKindOfClass:[NSDictionary class]] ? json[@"playabilityStatus"] : nil;
+    NSString *playStatus = [playability[@"status"] isKindOfClass:[NSString class]] ? playability[@"status"] : @"";
+    if (![videoDetails isKindOfClass:[NSDictionary class]] && playStatus.length && ![playStatus isEqualToString:@"OK"]) return nil;
     if ([videoDetails isKindOfClass:[NSDictionary class]]) {
         if ([videoDetails[@"shortDescription"] isKindOfClass:[NSString class]]) {
             description = videoDetails[@"shortDescription"];
@@ -290,8 +358,9 @@ static NSError *YTMUInnerTubeError(NSInteger code, NSString *message) {
 
         YTMUInnerTubeMetadata *meta = [weakSelf metadataFromResponse:json];
         if (!meta) {
-            YTMULyricsLog(@"innertube response not recognized as player response videoId=%@ keys=%@",
-                          videoId,
+            NSDictionary *playability = [json isKindOfClass:[NSDictionary class]] && [json[@"playabilityStatus"] isKindOfClass:[NSDictionary class]] ? json[@"playabilityStatus"] : nil;
+            YTMULyricsLog(@"innertube response not recognized as player response videoId=%@ playability=%@ reason=%@ keys=%@",
+                          videoId, playability[@"status"] ?: @"-", playability[@"reason"] ?: @"-",
                           [[json isKindOfClass:[NSDictionary class]] ? [(NSDictionary *)json allKeys] : @[]
                               componentsJoinedByString:@","]);
             [weakSelf fanoutForVideoId:videoId result:nil error:YTMUInnerTubeError(5, @"malformed response")];
@@ -316,7 +385,19 @@ static NSError *YTMUInnerTubeError(NSInteger code, NSString *message) {
     });
 }
 
+- (BOOL)removeCacheForVideoId:(NSString *)videoId {
+    if (!videoId.length) return NO;
+    NSString *prefix = [videoId stringByAppendingString:@"|"];
+    @synchronized (self) {
+        for (NSString *key in self.localizedNames.allKeys) {
+            if ([key hasPrefix:prefix]) [self.localizedNames removeObjectForKey:key];
+        }
+    }
+    return [self.store removeKey:videoId];
+}
+
 - (void)clearCache {
+    @synchronized (self) { [self.localizedNames removeAllObjects]; }
     [self.store removeAll];
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:YTMUInnerTubeLegacyFailuresKey];
 }

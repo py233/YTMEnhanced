@@ -6,7 +6,24 @@
 @interface YTMUInnerTubeDescriptionFetcher (YTMUTesting)
 - (void)writeCacheMetadata:(YTMUInnerTubeMetadata *)meta forVideoId:(NSString *)videoId;
 @property (nonatomic, strong, readonly) YTMUPlistStore *store;
+- (YTMUInnerTubeMetadata *)metadataFromResponse:(NSDictionary *)json;
 @end
+
+// YouTube's bot check is a player response served with HTTP 200: no
+// videoDetails, playabilityStatus LOGIN_REQUIRED. It is not a video without a
+// description (which would be cached as one); a video's own answer still is,
+// even when its description is empty.
+YTMU_TEST(InnerTube_botCheck_isNotAnEmptyDescription) {
+    YTMUInnerTubeDescriptionFetcher *f = [YTMUInnerTubeDescriptionFetcher sharedFetcher];
+    NSDictionary *botCheck = @{@"responseContext": @{}, @"trackingParams": @"x",
+                               @"playabilityStatus": @{@"status": @"LOGIN_REQUIRED", @"reason": @"Sign in to confirm you\u2019re not a bot"}};
+    YTMU_ASSERT([f metadataFromResponse:botCheck] == nil, "a bot check must not read as an empty description");
+    NSDictionary *empty = @{@"responseContext": @{}, @"playabilityStatus": @{@"status": @"OK"},
+                            @"videoDetails": @{@"title": @"A Song", @"shortDescription": @""}};
+    YTMUInnerTubeMetadata *meta = [f metadataFromResponse:empty];
+    YTMU_ASSERT(meta && meta.videoDescription.length == 0, "a real empty description is still an answer");
+    YTMU_ASSERT_EQ_STR(meta.canonicalTitle, @"A Song");
+}
 
 YTMU_TEST(InnerTubeCache_roundTrip_ttl_schema) {
     YTMUInnerTubeDescriptionFetcher *f = [YTMUInnerTubeDescriptionFetcher sharedFetcher];

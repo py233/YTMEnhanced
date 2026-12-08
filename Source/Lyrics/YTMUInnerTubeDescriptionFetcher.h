@@ -45,8 +45,23 @@ typedef void(^YTMUInnerTubeMetadataCompletion)(YTMUInnerTubeMetadata *_Nullable 
 // Synchronous cache lookup — returns nil if we haven't fetched yet.
 - (nullable YTMUInnerTubeMetadata *)cachedMetadataForVideoId:(NSString *)videoId;
 
+// The song's title and artist as YouTube Music itself shows them in another
+// UI language ("ja", "zh-CN", "ko"), from the music client's player
+// response. English YouTube Music shows 伊藤乃子 as "ito noco" and
+// 散歩日誌 as "Walking Journal"; Japanese shows the original names, which
+// are the ones the lyrics sources file the song under. Either value is nil
+// when the request fails. Remembered in memory per video and language.
+- (void)fetchLocalizedNamesForVideoId:(NSString *)videoId
+                             language:(NSString *)language
+                           completion:(void (^)(NSString *_Nullable title, NSString *_Nullable artist))completion;
+// https://music.youtube.com unless set; how the host tests stand in for it.
+@property (nonatomic, copy, nullable) NSString *musicEndpointBaseURL;
+
 
 - (void)clearCache;
+// Forgets one video's metadata and localized names; YES when there was a
+// stored entry.
+- (BOOL)removeCacheForVideoId:(NSString *)videoId;
 
 @end
 
