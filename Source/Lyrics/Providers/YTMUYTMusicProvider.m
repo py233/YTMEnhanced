@@ -64,27 +64,45 @@ static NSString *const YTMUYTMusicNoLyricsSentinel = @"Lyrics not available"; //
     }] resume];
 }
 
-- (void)fetchBrowse:(NSString *)browseId completion:(void(^)(NSDictionary *json, NSError *error))completion {
-    if (!browseId.length) {
-        completion(nil, nil);
-        return;
-    }
-
-    // Direct InnerTube call rather than routing through a third-party
-    // browse proxy: the proxy hop adds an out-of-our-control middleman
-    // whose response strings get rendered straight into the lyric UI.
-    // Try the iOS YT Music client context first — its payloads carry
-    // timed-lyrics arrays the WEB_REMIX context omits — and fall back
-    // to WEB_REMIX (via postPath:) when the iOS-context call returns
-    // null / errors out, since WEB_REMIX is more reliably reachable
-    // from sideloaded clients without full visitor-data injection.
+// The lyrics page, asked directly of InnerTube (a third-party browse proxy
+// would put a middleman's strings straight into the lyrics view). The iOS
+// YT Music client comes first — its answer carries the timed lyrics the
+// WEB_REMIX one leaves out — and WEB_REMIX second, whenever the iOS answer
+// has no lyrics: an error, or a reply without them. (Lines the iOS page
+// serves without times are lyrics too: see resultFromBrowse:.) "Lyrics not available" from either is a song without
+// lyrics; a reply with neither lyrics nor that notice is not an answer.
+- (void)fetchLyricsForBrowseId:(NSString *)browseId
+                          info:(YTMULyricsSearchInfo *)info
+                    completion:(void (^)(YTMULyricsResult *, NSError *))completion {
     NSURL *url = [NSURL URLWithString:@"https://music.youtube.com/youtubei/v1/browse?prettyPrint=false"];
-    [self postURL:url body:@{@"browseId": browseId} context:[self timedLyricsContext] completion:^(NSDictionary *json, NSError *error) {
-        if (json && !error) {
-            completion(json, nil);
+    [self postURL:url body:@{@"browseId": browseId} context:[self timedLyricsContext] completion:^(NSDictionary *iosJSON, NSError *iosError) {
+        BOOL iosSaysNone = NO;
+        YTMULyricsResult *result = iosJSON && !iosError ? [self resultFromBrowse:iosJSON info:info saysNone:&iosSaysNone] : nil;
+        if (result) {
+            completion(result, nil);
             return;
         }
-        [self postPath:@"browse" body:@{@"browseId": browseId} completion:completion];
+        [self postPath:@"browse" body:@{@"browseId": browseId} completion:^(NSDictionary *webJSON, NSError *webError) {
+            BOOL webSaysNone = NO;
+            YTMULyricsResult *webResult = webJSON && !webError ? [self resultFromBrowse:webJSON info:info saysNone:&webSaysNone] : nil;
+            if (webResult) {
+                YTMULyricsLog(@"ytmusic lyrics page videoId=%@ came from the web client (iOS: %@)", info.videoId,
+                              iosError.localizedDescription ?: (iosSaysNone ? @"no lyrics" : @"no lyrics or notice"));
+                completion(webResult, nil);
+                return;
+            }
+            if (iosSaysNone || webSaysNone) {
+                completion(nil, nil);
+                return;
+            }
+            NSString *(^keys)(NSDictionary *) = ^NSString *(NSDictionary *json) {
+                return [json isKindOfClass:[NSDictionary class]] ? [[json.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","] : @"-";
+            };
+            YTMULyricsLog(@"ytmusic lyrics page answered without lyrics or a notice videoId=%@ ios=%@ web=%@ — not an answer",
+                          info.videoId, iosError.localizedDescription ?: keys(iosJSON), webError.localizedDescription ?: keys(webJSON));
+            completion(nil, webError ?: iosError ?: [NSError errorWithDomain:@"YTMUYTMusic" code:3
+                                                                    userInfo:@{NSLocalizedDescriptionKey: @"YouTube Music's lyrics page answered without lyrics"}]);
+        }];
     }];
 }
 
@@ -143,14 +161,29 @@ static NSString *const YTMUYTMusicNoLyricsSentinel = @"Lyrics not available"; //
 }
 
 - (YTMULyricsResult *)resultFromBrowse:(NSDictionary *)json info:(YTMULyricsSearchInfo *)info {
+    return [self resultFromBrowse:json info:info saysNone:NULL];
+}
+
+// `saysNone`: the page answered that the song has no lyrics ("Lyrics not
+// available", or another one-line status message).
+- (YTMULyricsResult *)resultFromBrowse:(NSDictionary *)json info:(YTMULyricsSearchInfo *)info saysNone:(BOOL *)saysNone {
+    if (saysNone) *saysNone = NO;
     NSArray<NSDictionary *> *arrays = [self findTimedLyricsArrays:json];
+    // The iOS page's lines without times: YouTube Music has the song's
+    // lyrics, but not timed (`staticLayout`; whether a song comes timed
+    // varies between requests and clients). They are its plain lyrics.
+    NSMutableArray<NSString *> *staticTexts = [NSMutableArray array];
     for (NSDictionary *wrapper in arrays) {
         NSArray *items = wrapper[@"items"];
         NSMutableArray<YTMULyricLine *> *lines = [NSMutableArray array];
+        NSMutableArray<NSString *> *untimed = [NSMutableArray array];
         for (id item in items) {
             NSString *text = YTMULyricsJSONStringAtPath(item, @[@"lyricLine"]) ?: @"";
             NSDictionary *cue = YTMULyricsJSONDictionaryAtPath(item, @[@"cueRange"]);
-            if (![cue isKindOfClass:[NSDictionary class]]) continue;
+            if (![cue isKindOfClass:[NSDictionary class]]) {
+                [untimed addObject:[text isEqualToString:@"♪"] ? @"" : text];
+                continue;
+            }
             NSTimeInterval start = [YTMULyricsJSONNumberAtPath(cue, @[@"startTimeMilliseconds"]) doubleValue];
             NSTimeInterval end = [YTMULyricsJSONNumberAtPath(cue, @[@"endTimeMilliseconds"]) doubleValue];
             if (end <= start) end = start + 2500;
@@ -167,25 +200,35 @@ static NSString *const YTMUYTMusicNoLyricsSentinel = @"Lyrics not available"; //
             result.sourceName = [self providerName];
             result.title = info.title;
             result.artists = info.artist.length ? @[info.artist] : @[];
+            result.matchedByVideoId = YES;
             result.lines = lines;
             result.duration = info.duration;
             return result;
         }
+        if (!staticTexts.count && untimed.count) [staticTexts addObjectsFromArray:untimed];
     }
 
-    NSMutableArray<NSString *> *plainParts = [NSMutableArray array];
-    [self collectPlainLyricsFromNode:json into:plainParts];
-    NSString *plain = [[plainParts componentsJoinedByString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if ([plain isEqualToString:YTMUYTMusicNoLyricsSentinel] || !plain.length) return nil;
+    NSString *plain = [[staticTexts componentsJoinedByString:@"\n"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!plain.length) {
+        NSMutableArray<NSString *> *plainParts = [NSMutableArray array];
+        [self collectPlainLyricsFromNode:json into:plainParts];
+        plain = [[plainParts componentsJoinedByString:@""] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    }
+    if (!plain.length) return nil;
     // A single short line is a status message ("Lyrics not available" in
     // some other language, "Lyrics coming soon"), never a song: real lyrics
     // from this endpoint always span several lines.
-    if ([plain rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location == NSNotFound && plain.length < 120) return nil;
+    if ([plain isEqualToString:YTMUYTMusicNoLyricsSentinel] ||
+        ([plain rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location == NSNotFound && plain.length < 120)) {
+        if (saysNone) *saysNone = YES;
+        return nil;
+    }
 
     YTMULyricsResult *result = [[YTMULyricsResult alloc] init];
     result.sourceName = [self providerName];
     result.title = info.title;
     result.artists = info.artist.length ? @[info.artist] : @[];
+    result.matchedByVideoId = YES;
     result.plainLyrics = plain;
     result.duration = info.duration;
     return result.hasText ? result : nil;
@@ -204,13 +247,30 @@ static NSString *const YTMUYTMusicNoLyricsSentinel = @"Lyrics not available"; //
     }
 
     [self postPath:@"next" body:@{@"videoId": info.videoId} completion:^(NSDictionary *nextJSON, NSError *error) {
+        // A watch-next answer always carries its tabs (up next, lyrics,
+        // related); without the lyrics tab the song has none. Without any
+        // tabs it is not an answer — YouTube declining or degrading the
+        // reply — and is reported, not read as "no lyrics".
+        if (!error && ![YTMULyricsJSONArrayAtPath(nextJSON, @[@"contents", @"singleColumnMusicWatchNextResultsRenderer", @"tabbedRenderer", @"watchNextTabbedResultsRenderer", @"tabs"]) isKindOfClass:[NSArray class]]) {
+            YTMULyricsLog(@"ytmusic next answered without tabs videoId=%@ keys=%@ — not an answer", info.videoId,
+                          [nextJSON isKindOfClass:[NSDictionary class]] ? [[nextJSON.allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@","] : @"-");
+            error = [NSError errorWithDomain:@"YTMUYTMusic" code:2 userInfo:@{NSLocalizedDescriptionKey: @"YouTube Music answered without tabs"}];
+        }
         NSString *browseId = error ? @"" : [self lyricsBrowseIdFromNext:nextJSON];
         if (!browseId.length) {
+            if (!error) {
+                NSMutableArray<NSString *> *titles = [NSMutableArray array];
+                for (id tab in YTMULyricsJSONArrayAtPath(nextJSON, @[@"contents", @"singleColumnMusicWatchNextResultsRenderer", @"tabbedRenderer", @"watchNextTabbedResultsRenderer", @"tabs"]) ?: @[]) {
+                    NSString *title = YTMULyricsJSONStringAtPath(tab, @[@"tabRenderer", @"title"]);
+                    BOOL linked = YTMULyricsJSONDictionaryAtPath(tab, @[@"tabRenderer", @"endpoint"]) != nil;
+                    [titles addObject:[NSString stringWithFormat:@"%@%@", title ?: @"?", linked ? @"" : @"(no link)"]];
+                }
+                YTMULyricsLog(@"ytmusic next has no lyrics page videoId=%@ tabs=%@", info.videoId, [titles componentsJoinedByString:@","]);
+            }
             completion(nil, error);
             return;
         }
-        [self fetchBrowse:browseId completion:^(NSDictionary *browseJSON, NSError *browseError) {
-            YTMULyricsResult *result = browseError ? nil : [self resultFromBrowse:browseJSON info:info];
+        [self fetchLyricsForBrowseId:browseId info:info completion:^(YTMULyricsResult *result, NSError *browseError) {
             if (result) {
                 YTMULyricsLog(@"YTMusic lyrics match videoId=%@ synced=%d lines=%lu",
                               info.videoId,
