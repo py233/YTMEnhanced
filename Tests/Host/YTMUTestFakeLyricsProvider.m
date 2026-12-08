@@ -8,6 +8,8 @@
 @implementation YTMUTestFakeLyricsProvider
 - (instancetype)initWithName:(NSString *)name { self = [super init]; _name = [name copy]; return self; }
 - (NSString *)providerName { return self.name; }
+- (BOOL)providesWordTimings { return self.timesWords; }
+- (BOOL)answersByVideoId { return self.keyedByVideo; }
 - (void)searchWithInfo:(YTMULyricsSearchInfo *)info completion:(void (^)(YTMULyricsResult *, NSError *))completion {
     self.searchCount++;
     self.lastInfo = info;

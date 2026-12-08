@@ -8,6 +8,8 @@
 @property (nonatomic, strong) YTMULyricsResult *result;      // nil → miss
 @property (nonatomic, strong) NSError *error;
 @property (nonatomic) NSTimeInterval delay;                   // seconds before completing
+@property (nonatomic) BOOL timesWords;                        // answers providesWordTimings
+@property (nonatomic) BOOL keyedByVideo;                      // answers answersByVideoId
 @property (nonatomic, readonly) NSUInteger searchCount;
 @property (nonatomic, copy, readonly) YTMULyricsSearchInfo *lastInfo;
 - (instancetype)initWithName:(NSString *)name;

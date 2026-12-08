@@ -57,6 +57,10 @@ typedef NS_ENUM(NSInteger, YTMULyricsFetchState) {
 @property (nonatomic, copy) NSString *sourceName;
 @property (nonatomic, copy) NSString *title;
 @property (nonatomic, copy) NSArray<NSString *> *artists;
+// Other names the source knows the artists by (NetEase lists 川風邪 also as
+// "kawakaze"). Only for telling whether this is the song searched for; never
+// shown.
+@property (nonatomic, copy) NSArray<NSString *> *artistAliases;
 @property (nonatomic, copy) NSString *plainLyrics;
 @property (nonatomic, copy) NSArray<YTMULyricLine *> *lines;
 @property (nonatomic, copy) NSArray<NSString *> *romanizedLineTexts;
@@ -65,6 +69,15 @@ typedef NS_ENUM(NSInteger, YTMULyricsFetchState) {
 @property (nonatomic, copy) NSString *officialTranslationProvider;
 @property (nonatomic) NSTimeInterval duration;
 @property (nonatomic) BOOL inexact;
+// Found by the video's id rather than by title and artist (YouTube Music's
+// own lyrics), so it is this video's song whatever the title says.
+@property (nonatomic) BOOL matchedByVideoId;
+// The source the lines' word times were borrowed from, when the lyrics'
+// own source times only lines (see -[YTMULyricsManager borrowWordTimings…]);
+// empty when the words, if any, are the source's own. Memory only: the
+// lyrics cache keeps what each source served, and the borrowing is redone
+// from the other sources' cached lyrics.
+@property (nonatomic, copy) NSString *wordTimingsSource;
 - (NSArray<NSString *> *)lineTexts;
 - (BOOL)hasText;
 - (BOOL)isSynced;
@@ -90,6 +103,15 @@ typedef NS_ENUM(NSInteger, YTMULyricsFetchState) {
 - (NSString *)providerName;
 - (void)searchWithInfo:(YTMULyricsSearchInfo *)info
             completion:(void(^)(YTMULyricsResult *_Nullable result, NSError *_Nullable error))completion;
+@optional
+// YES for a source that can time single words. When the lyrics shown time
+// only lines, the manager borrows word times from these sources' lyrics of
+// the same song, line by line where the text matches.
+- (BOOL)providesWordTimings;
+// YES for a source that looks lyrics up by the video's id alone, so its
+// answer does not depend on the title or artist: the manager caches it per
+// video, and a later refresh with a better title reuses it.
+- (BOOL)answersByVideoId;
 @end
 
 BOOL YTMULyricsDebugLoggingEnabled(void);

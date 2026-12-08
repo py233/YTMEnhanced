@@ -75,8 +75,21 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
 @property (nonatomic, strong, nullable) id<YTMULyricsProvider> fallbackProvider;
 @property (nonatomic) BOOL updateAvailability;                                  // raw pass drives the status chips; re-pass is silent
 @property (nonatomic, copy) YTMULyricsTryProvidersCompletion completion;
+// Results already taken as this video's song, and those turned away as
+// another song with the provider that sent each: a later source can confirm
+// one of the latter (see YTMULMResultConfirmedBy).
+@property (nonatomic, strong) NSMutableArray<YTMULyricsResult *> *confirmedResults;
+@property (nonatomic, strong) NSMutableArray<NSArray *> *rejectedResults;          // @[result, provider]
 @end
 @implementation YTMULyricsProviderPass
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _confirmedResults = [NSMutableArray array];
+        _rejectedResults = [NSMutableArray array];
+    }
+    return self;
+}
 @end
 
 @implementation YTMULyricsManager
@@ -140,6 +153,7 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
             [[YTMUDescriptionProvider alloc] init],
             [[YTMULRCLibProvider alloc] init],
         ];
+        [self registerVideoKeyedSources];
         _state = YTMULyricsFetchStateIdle;
         _activeVideoId = @"";
         _translatedLines = @[];
@@ -758,8 +772,24 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
 // (e.g. 黒川's cover of ito noco's 「以下、n番停留所から…」). Better
 // to reject and let the AI normalize re-pass try again than show
 // confidently-wrong lyrics.
+- (void)setProviders:(NSArray<id<YTMULyricsProvider>> *)providers {
+    _providers = [providers copy];
+    [self registerVideoKeyedSources];
+}
+
+- (void)registerVideoKeyedSources {
+    for (id<YTMULyricsProvider> provider in _providers) {
+        if ([provider respondsToSelector:@selector(answersByVideoId)] && [provider answersByVideoId]) {
+            [YTMULyricsCache registerVideoKeyedSource:[provider providerName]];
+        }
+    }
+}
+
 - (BOOL)result:(YTMULyricsResult *)result similarToInfo:(YTMULyricsSearchInfo *)info {
     if (!result.hasText) return NO;
+    // Looked up by this video's id: it is this video's song, whatever a
+    // later, better title says.
+    if (result.matchedByVideoId) return YES;
     // Build the candidate (title, artist) pairs to test against. Start
     // with the raw info, then fold in any normalize-cache candidates
     // for this videoId. On second-or-later replays of a song where the

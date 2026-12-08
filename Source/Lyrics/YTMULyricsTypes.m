@@ -153,6 +153,9 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
     copy.officialTranslationProvider = self.officialTranslationProvider ?: @"";
     copy.duration = self.duration;
     copy.inexact = self.inexact;
+    copy.wordTimingsSource = self.wordTimingsSource ?: @"";
+    copy.artistAliases = self.artistAliases ?: @[];
+    copy.matchedByVideoId = self.matchedByVideoId;
     return copy;
 }
 
@@ -160,6 +163,8 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
     [coder encodeObject:self.sourceName ?: @"" forKey:@"sourceName"];
     [coder encodeObject:self.title ?: @"" forKey:@"title"];
     [coder encodeObject:self.artists ?: @[] forKey:@"artists"];
+    if (self.artistAliases.count) [coder encodeObject:self.artistAliases forKey:@"artistAliases"];
+    if (self.matchedByVideoId) [coder encodeBool:YES forKey:@"matchedByVideoId"];
     [coder encodeObject:self.plainLyrics ?: @"" forKey:@"plainLyrics"];
     [coder encodeObject:self.lines ?: @[] forKey:@"lines"];
     [coder encodeObject:self.romanizedLineTexts ?: @[] forKey:@"romanizedLineTexts"];
@@ -178,6 +183,8 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
         _sourceName = [coder decodeObjectOfClass:[NSString class] forKey:@"sourceName"] ?: @"";
         _title = [coder decodeObjectOfClass:[NSString class] forKey:@"title"] ?: @"";
         _artists = [coder decodeObjectOfClasses:stringArrayClasses forKey:@"artists"] ?: @[];
+        _artistAliases = [coder decodeObjectOfClasses:stringArrayClasses forKey:@"artistAliases"] ?: @[];
+        _matchedByVideoId = [coder decodeBoolForKey:@"matchedByVideoId"];
         _plainLyrics = [coder decodeObjectOfClass:[NSString class] forKey:@"plainLyrics"] ?: @"";
         _lines = [coder decodeObjectOfClasses:lineArrayClasses forKey:@"lines"] ?: @[];
         _romanizedLineTexts = [coder decodeObjectOfClasses:stringArrayClasses forKey:@"romanizedLineTexts"] ?: @[];
