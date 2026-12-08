@@ -5,6 +5,7 @@
 #import "../../Utils/YTMUConcurrencyLimiter.h"
 #import "../../Utils/YTMUInflightCoalescer.h"
 #import "../../Utils/YTMURefusalBackoff.h"
+#import "../../Utils/YTMUStaleConnectionRetry.h"
 #import <CommonCrypto/CommonCrypto.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <float.h>
@@ -286,7 +287,8 @@ static NSString *YTMUNetEaseURIComponent(NSString *value) {
     [request setValue:[cookieParts componentsJoinedByString:@"; "] forHTTPHeaderField:@"Cookie"];
     request.HTTPBody = [[NSString stringWithFormat:@"params=%@", YTMULyricsEncodeQuery(encrypted)] dataUsingEncoding:NSUTF8StringEncoding];
 
-    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *responseData, NSURLResponse *response, NSError *error) {
+    // A POST: see YTMUStaleConnectionRetry.h.
+    YTMUSendRetryingStaleConnection([NSURLSession sharedSession], request, ^(NSData *responseData, NSURLResponse *response, NSError *error) {
         if (error) {
             completion(nil, error);
             return;
@@ -310,7 +312,7 @@ static NSString *YTMUNetEaseURIComponent(NSString *value) {
             return;
         }
         completion(json, nil);
-    }] resume];
+    });
 }
 
 - (NSDictionary *)parseSong:(id)raw {

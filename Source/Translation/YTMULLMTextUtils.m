@@ -1,4 +1,5 @@
 #import "YTMULLMTextUtils.h"
+#import "../Utils/YTMUStaleConnectionRetry.h"
 
 static NSCharacterSet *YTMULLMWhitespace(void) {
     return [NSCharacterSet whitespaceAndNewlineCharacterSet];
@@ -101,10 +102,10 @@ void YTMULLMPostJSON(NSString *url,
     [headers enumerateKeysAndObjectsUsingBlock:^(NSString *field, NSString *value, BOOL *stop) {
         if (value.length) [request setValue:value forHTTPHeaderField:field];
     }];
-    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+    YTMUSendRetryingStaleConnection([NSURLSession sharedSession], request, ^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
         completion(data, error ? 0 : status, error);
-    }] resume];
+    });
 }
 
 void YTMUSSEEnumerateJSONEvents(NSData *data, void (NS_NOESCAPE ^block)(NSDictionary *json)) {

@@ -19,6 +19,9 @@
 @property (nonatomic, copy) NSData *(^responder)(YTMUTestHTTPRequest *request, NSInteger *status, NSMutableDictionary<NSString *, NSString *> *headers);
 @property (nonatomic, readonly) NSArray<YTMUTestHTTPRequest *> *requests;
 @property (nonatomic) NSTimeInterval responseDelay;   // seconds to hold each response (simulates latency)
+// The first N requests are read and then answered by closing the connection
+// (what a client sees when it reuses a keep-alive connection the server closed).
+@property (nonatomic) NSUInteger dropFirstRequests;
 
 + (instancetype)start;           // binds an ephemeral port on 127.0.0.1
 - (void)stop;

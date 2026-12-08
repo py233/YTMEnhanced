@@ -3,6 +3,7 @@
 #import "../Utils/NSBundle+YTMU.h"
 #import "../Utils/YTMUPlistStore.h"
 #import "../Utils/YTMUInflightCoalescer.h"
+#import "../Utils/YTMUStaleConnectionRetry.h"
 
 // Persistent cache layout (v3 schema):
 //   $CACHES/YTMUltimate/InnerTubeDescription/<sha1(videoId)>.plist
@@ -153,7 +154,7 @@ static NSString *const YTMUInnerTubeMusicClientVersion = @"1.20251201.01.00";
     };
     request.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
     NSDate *start = [NSDate date];
-    NSURLSessionDataTask *task = [self.session dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+    YTMUSendRetryingStaleConnection(self.session, request, ^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? ((NSHTTPURLResponse *)response).statusCode : 0;
         NSDictionary *json = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSDictionary *details = [json isKindOfClass:[NSDictionary class]] && [json[@"videoDetails"] isKindOfClass:[NSDictionary class]] ? json[@"videoDetails"] : nil;
@@ -169,8 +170,7 @@ static NSString *const YTMUInnerTubeMusicClientVersion = @"1.20251201.01.00";
         dispatch_async(dispatch_get_main_queue(), ^{
             completion(title.length ? title : nil, artist.length ? artist : nil);
         });
-    }];
-    [task resume];
+    });
 }
 
 #pragma mark - Request building & parsing
@@ -324,8 +324,7 @@ static NSString *const YTMUInnerTubeMusicClientVersion = @"1.20251201.01.00";
     YTMULyricsLog(@"innertube fetch start videoId=%@", videoId);
     NSDate *start = [NSDate date];
     __weak typeof(self) weakSelf = self;
-    NSURLSessionDataTask *task = [self.session dataTaskWithRequest:request
-                                                 completionHandler:^(NSData *data, NSURLResponse *response, NSError *netError) {
+    YTMUSendRetryingStaleConnection(self.session, request, ^(NSData *data, NSURLResponse *response, NSError *netError) {
         NSTimeInterval elapsed = [[NSDate date] timeIntervalSinceDate:start];
         if (netError) {
             YTMULyricsLog(@"innertube network error videoId=%@ err=%@ (%.2fs)",
@@ -374,8 +373,7 @@ static NSString *const YTMUInnerTubeMusicClientVersion = @"1.20251201.01.00";
                       elapsed);
         [weakSelf writeCacheMetadata:meta forVideoId:videoId];
         [weakSelf fanoutForVideoId:videoId result:meta error:nil];
-    }];
-    [task resume];
+    });
 }
 
 - (void)fanoutForVideoId:(NSString *)videoId result:(YTMUInnerTubeMetadata *)meta error:(NSError *)error {

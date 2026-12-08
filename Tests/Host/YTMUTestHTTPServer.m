@@ -9,6 +9,7 @@
 @end
 
 @interface YTMUTestHTTPServer ()
+@property (nonatomic) NSUInteger droppedRequests;
 @property (nonatomic) int listenFD;
 @property (nonatomic, strong) dispatch_source_t acceptSource;
 @property (nonatomic, strong) dispatch_queue_t queue;
@@ -128,6 +129,11 @@
     }
     @synchronized (self.mutableRequests) { [self.mutableRequests addObject:req]; }
     if (self.responseDelay > 0) usleep((useconds_t)(self.responseDelay * 1e6));
+    BOOL drop = NO;
+    @synchronized (self) {
+        if (self.droppedRequests < self.dropFirstRequests) { self.droppedRequests++; drop = YES; }
+    }
+    if (drop) { close(client); return; }
 
     NSInteger status = self.responseStatus;
     NSMutableDictionary *headers = [self.responseHeaders mutableCopy] ?: [NSMutableDictionary dictionary];

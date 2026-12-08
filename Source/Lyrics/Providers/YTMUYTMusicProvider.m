@@ -1,6 +1,7 @@
 #import "YTMUYTMusicProvider.h"
 #import "../YTMULRCParser.h"
 #import "../../Utils/NSBundle+YTMU.h"
+#import "../../Utils/YTMUStaleConnectionRetry.h"
 
 // InnerTube client identities and the one English sentinel string the
 // lyrics browse endpoint returns for tracks without lyrics. These are the
@@ -49,7 +50,8 @@ static NSString *const YTMUYTMusicNoLyricsSentinel = @"Lyrics not available"; //
     full[@"context"] = context ?: [self context];
     request.HTTPBody = [NSJSONSerialization dataWithJSONObject:full options:0 error:nil];
 
-    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+    // A POST: see YTMUStaleConnectionRetry.h.
+    YTMUSendRetryingStaleConnection([NSURLSession sharedSession], request, ^(NSData *data, NSURLResponse *response, NSError *error) {
         if (error) {
             completion(nil, error);
             return;
@@ -61,7 +63,7 @@ static NSString *const YTMUYTMusicNoLyricsSentinel = @"Lyrics not available"; //
         }
         id json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:&error] : nil;
         completion([json isKindOfClass:[NSDictionary class]] ? json : nil, error);
-    }] resume];
+    });
 }
 
 // The lyrics page, asked directly of InnerTube (a third-party browse proxy
