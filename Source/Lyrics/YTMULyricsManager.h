@@ -18,6 +18,12 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)refreshWithInfo:(YTMULyricsSearchInfo *)info;
 - (void)clearCurrent;
 - (void)clearRomanizationCache;
+// Forgets everything stored for the song that is playing — its lyrics from
+// every source, its translations, the AI's names and description lyrics,
+// YouTube's metadata — and looks it up again. Main thread; the completion
+// runs there with how many stored entries went and whether there was a
+// song.
+- (void)forgetCurrentSongWithCompletion:(nullable void (^)(NSUInteger removed, BOOL hadSong))completion;
 - (NSArray<NSString *> *)displayLineTexts;
 
 // One line per provider: when it last returned lyrics and when it last

@@ -3,6 +3,9 @@
 #import "YTMULyricsCache.h"
 #import "YTMULyricsTextProcessor.h"
 #import "YTMULyricsTitleNormalizer.h"
+#import "YTMUInnerTubeDescriptionFetcher.h"
+#import "YTMULyricsDescriptionExtractor.h"
+#import "../Translation/YTMUTranslationCache.h"
 #import "../Translation/YTMUTranslator.h"
 #import "../Translation/YTMUPromptBuilder.h"
 #import "../Translation/YTMUTranslationTypes.h"
@@ -12,6 +15,8 @@
 #import "Providers/YTMUMusixMatchProvider.h"
 #import "Providers/YTMUGeniusProvider.h"
 #import "Providers/YTMUDescriptionProvider.h"
+#import "Providers/YTMUUnisonProvider.h"
+#import "Providers/YTMUBetterLyricsProvider.h"
 #import "../Utils/NSBundle+YTMU.h"
 #import "YTMURomanizationService.h"
 #import "YTMUWordLyrics.h"
@@ -22,6 +27,7 @@ static NSString *YTMULyricsManagerLocalized(NSString *key, NSString *fallback) {
 }
 
 @interface YTMULyricsManager ()
+@property (nonatomic, strong) NSMutableSet<NSString *> *localizedRepassVideoIds;   // videos already searched by their localized names
 @property (nonatomic, strong) NSArray<id<YTMULyricsProvider>> *providers;
 @property (nonatomic, readonly) NSDictionary<NSString *, id<YTMULyricsProvider>> *providersByName;
 @property (nonatomic, readwrite) YTMULyricsFetchState state;
@@ -92,6 +98,9 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
 }
 @end
 
+static BOOL YTMULMResultTimingMisfits(YTMULyricsResult *result, YTMULyricsSearchInfo *info);
+static YTMULyricsSearchInfo *YTMULMInfoAsPlayed(YTMULyricsSearchInfo *info);
+
 @implementation YTMULyricsManager
 
 - (NSString *)translationProviderDisplayName {
@@ -145,11 +154,17 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
         //     8s deadline before giving up; placing it after Description
         //     means a successful Description hit returns the result
         //     without waiting on LRCLib.
+        //   Unison / BetterLyrics — word-timed sources with thin coverage,
+        //     after the big databases. Their word times (and NetEase's and
+        //     Musixmatch's) are also borrowed by lyrics that time only lines: see
+        //     -borrowWordTimingsForInfo:generation:notify:.
         _providers = @[
             [[YTMUYTMusicProvider alloc] init],
             [[YTMUNetEaseProvider alloc] init],
             [[YTMUMusixMatchProvider alloc] init],
             [[YTMUGeniusProvider alloc] init],
+            [[YTMUUnisonProvider alloc] init],
+            [[YTMUBetterLyricsProvider alloc] init],
             [[YTMUDescriptionProvider alloc] init],
             [[YTMULRCLibProvider alloc] init],
         ];
@@ -184,6 +199,10 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
     });
 }
 
+static BOOL YTMULyricsProviderTimesWords(id<YTMULyricsProvider> provider) {
+    return [provider respondsToSelector:@selector(providesWordTimings)] && [provider providesWordTimings];
+}
+
 - (NSArray<id<YTMULyricsProvider>> *)orderedProviders {
     NSString *preferred = YTMULyricsSettingsString(@"lyricsPreferredSource", @"auto");
     NSDictionary *byName = self.providersByName;
@@ -203,6 +222,22 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
         if (![ordered containsObject:provider]) [ordered addObject:provider];
     }
     return ordered;
+}
+
+// The sources that time words, in the order a tie between them goes:
+// Unison (keyed by this very video), NetEase, BetterLyrics, then the rest
+// (Musixmatch) in provider order.
+- (NSArray<id<YTMULyricsProvider>> *)wordTimingProviders {
+    NSDictionary *byName = self.providersByName;
+    NSMutableArray<id<YTMULyricsProvider>> *sources = [NSMutableArray array];
+    for (NSString *name in @[YTMULyricsSourceUnison, YTMULyricsSourceNetEase, YTMULyricsSourceBetterLyrics]) {
+        id<YTMULyricsProvider> provider = byName[name];
+        if (provider && YTMULyricsProviderTimesWords(provider)) [sources addObject:provider];
+    }
+    for (id<YTMULyricsProvider> provider in self.providers) {
+        if (YTMULyricsProviderTimesWords(provider) && ![sources containsObject:provider]) [sources addObject:provider];
+    }
+    return sources;
 }
 
 - (void)setAvailability:(NSString *)availability forProvider:(id<YTMULyricsProvider>)provider notify:(BOOL)notify {
@@ -342,6 +377,43 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
 
 - (void)clearRomanizationCache {
     [[YTMURomanizationService sharedService] clearMemoryCache];
+}
+
+- (void)forgetCurrentSongWithCompletion:(void (^)(NSUInteger, BOOL))completion {
+    YTMULyricsSearchInfo *info = [self.lastSearchInfo copy];
+    NSString *videoId = info.videoId.length ? info.videoId : (self.activeVideoId ?: @"");
+    if (!videoId.length) {
+        if (completion) completion(0, NO);
+        return;
+    }
+    // Every source's key for the song as it plays now (raw and as played),
+    // so entries stored before the lyrics cache kept a per-video index go
+    // too; the index covers the names a re-pass searched with.
+    NSMutableArray<NSString *> *keys = [NSMutableArray array];
+    YTMULyricsSearchInfo *asPlayed = info ? YTMULMInfoAsPlayed(info) : nil;
+    for (id<YTMULyricsProvider> provider in self.providers) {
+        if (info) [keys addObject:[YTMULyricsCache cacheKeyForInfo:info source:[provider providerName]]];
+        if (asPlayed && asPlayed != info) [keys addObject:[YTMULyricsCache cacheKeyForInfo:asPlayed source:[provider providerName]]];
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSUInteger removed = [[YTMULyricsCache sharedCache] removeEntriesForVideoId:videoId keys:keys];
+        removed += [[YTMUTranslationCache sharedCache] removeEntriesForVideoId:videoId];
+        if ([[YTMULyricsTitleNormalizer sharedNormalizer] removeCacheForVideoId:videoId]) removed++;
+        if ([[YTMULyricsDescriptionExtractor sharedExtractor] removeCacheForVideoId:videoId]) removed++;
+        if ([[YTMUInnerTubeDescriptionFetcher sharedFetcher] removeCacheForVideoId:videoId]) removed++;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self.localizedRepassVideoIds removeObject:videoId];
+            [[YTMURomanizationService sharedService] clearMemoryCache];
+            YTMULyricsLog(@"forgot song videoId=%@ entries=%lu — looking it up again", videoId, (unsigned long)removed);
+            // Same video: a refresh would keep the old lyrics on screen while
+            // it looks; clear them so what shows is the new answer.
+            if (info && [videoId isEqualToString:self.activeVideoId ?: @""]) {
+                [self clearCurrent];
+                [self refreshWithInfo:info];
+            }
+            if (completion) completion(removed, YES);
+        });
+    });
 }
 
 - (NSArray<NSString *> *)displayLineTexts {
@@ -645,11 +717,17 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
 - (void)finishWithResult:(YTMULyricsResult *)result info:(YTMULyricsSearchInfo *)info provider:(id<YTMULyricsProvider>)provider generation:(NSUInteger)generation {
     if (generation != self.requestGeneration || ![info.videoId isEqualToString:self.activeVideoId]) return;
     [self setAvailability:@"hit" forProvider:provider notify:NO];
+    if (YTMULMResultTimingMisfits(result, info)) {
+        YTMULyricsLog(@"lyrics timed for another version videoId=%@ source=%@ title=%@ length=%.0fs video=%@ %.0fs — shown unsynced",
+                      info.videoId, result.sourceName, result.title, result.duration, YTMULMInfoAsPlayed(info).title, info.duration);
+        result = [result unsyncedCopy];
+    }
     self.currentResult = result;
     self.translatedLines = @[];
     self.translationAttribution = @"";
     self.lastErrorMessage = @"";
     self.state = YTMULyricsFetchStateDone;
+    [self borrowWordTimingsForInfo:info generation:generation notify:NO];
     YTMULyricsLog(@"lyrics ready videoId=%@ source=%@ title=%@ synced=%d lines=%lu",
                   info.videoId,
                   result.sourceName,
@@ -748,6 +826,7 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
             if (result.hasText) {
                 [[YTMULyricsCache sharedCache] storeResult:result forKey:cacheKey];
                 [self setAvailability:@"hit" forProvider:provider notify:YES];
+                if (result.hasWordTimings) [self borrowWordTimingsForInfo:info generation:generation notify:YES];
             } else {
                 [self setAvailability:@"miss" forProvider:provider notify:YES];
             }
@@ -785,6 +864,191 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
     }
 }
 
+static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString *expected);
+
+// How alike a result's artist must be to the player's (or the AI's) to count
+// as the same one. Results taken at 0.3–0.6 were other
+// artists' songs of the same title. A spelling variant still clears it, and
+// other scripts are compared by reading.
+static const CGFloat YTMULMMinArtistSimilarity = 0.6;
+
+// The result's artists plus the other names its source knows them by.
+static NSArray<NSString *> *YTMULMResultArtistNames(YTMULyricsResult *result) {
+    if (!result.artistAliases.count) return result.artists ?: @[];
+    return [(result.artists ?: @[]) arrayByAddingObjectsFromArray:result.artistAliases];
+}
+
+// The video itself credits one of the result's artists: in its title
+// ("揺れる、n番線の灯。／ あかるいラジオ工房" on a channel named
+// "fuyunoeru"), its album or its description ("ルーフトップ / lilackiriha
+// Ver." for NetEase's "Lilac Kiriha"). Uploaders, labels and cover
+// singers name the song's artist there far more often than in the channel
+// name the player reports as the artist. Names too short to be telling
+// ("M", "ZE") don't count.
+// The info with the player's own title and artist, for a re-pass that
+// searches with other names (`playerTitle` / `playerArtist`); the info itself
+// otherwise.
+static YTMULyricsSearchInfo *YTMULMInfoAsPlayed(YTMULyricsSearchInfo *info) {
+    if (!info.playerTitle.length && !info.playerArtist.length) return info;
+    YTMULyricsSearchInfo *asPlayed = [info copy];
+    if (info.playerTitle.length) asPlayed.title = info.playerTitle;
+    if (info.playerArtist.length) asPlayed.artist = info.playerArtist;
+    asPlayed.playerTitle = @"";
+    asPlayed.playerArtist = @"";
+    return asPlayed;
+}
+
+static BOOL YTMULMResultArtistCreditedByVideo(YTMULyricsResult *result, YTMULyricsSearchInfo *info) {
+    NSMutableArray<NSString *> *haystacks = [NSMutableArray array];
+    for (NSString *field in @[info.title ?: @"", info.alternativeTitle ?: @"", info.album ?: @"", info.shortDescription ?: @""]) {
+        NSString *compact = YTMULyricsCompactString(field);
+        if (compact.length) [haystacks addObject:compact];
+    }
+    if (!haystacks.count) return NO;
+    for (NSString *artist in YTMULMResultArtistNames(result)) {
+        if (![artist isKindOfClass:[NSString class]]) continue;
+        NSString *needle = YTMULyricsCompactString(artist);
+        BOOL latinOnly = [needle canBeConvertedToEncoding:NSASCIIStringEncoding];
+        if (needle.length < (latinOnly ? 4 : 2)) continue;
+        for (NSString *haystack in haystacks) {
+            if ([haystack rangeOfString:needle].location != NSNotFound) return YES;
+        }
+    }
+    return NO;
+}
+
+// How well the result's artists match `expected`: 1 when the video credits
+// one of them, otherwise the best name or alias similarity.
+static CGFloat YTMULMResultArtistMatch(YTMULyricsResult *result, NSString *expected, YTMULyricsSearchInfo *info) {
+    if (YTMULMResultArtistCreditedByVideo(result, info)) return 1.0;
+    return YTMULMBestArtistSimilarity(YTMULMResultArtistNames(result), expected);
+}
+
+// A version without the singing is only the song searched for when the
+// search asked for one.
+static BOOL YTMULMResultIsUnwantedInstrumental(YTMULyricsResult *result, NSArray<NSString *> *titles) {
+    if (!YTMULyricsTitleIsInstrumentalVersion(result.title)) return NO;
+    for (NSString *title in titles) {
+        if (YTMULyricsTitleIsInstrumentalVersion(title)) return NO;
+    }
+    return YES;
+}
+
+// Another version of the song (a remix, a cover, a live take) where the song
+// itself was searched for: the words, sung to other timings. Lyrics found by
+// the video's id are this video's own, whatever their title names.
+static BOOL YTMULMResultIsUnaskedVersion(YTMULyricsResult *result, YTMULyricsSearchInfo *info) {
+    if (result.matchedByVideoId) return NO;
+    YTMULyricsSearchInfo *asPlayed = YTMULMInfoAsPlayed(info);
+    return YTMULyricsTitleIsUnaskedVersion(result.title, @[info.title ?: @"", info.alternativeTitle ?: @"", asPlayed.title ?: @""]);
+}
+
+// Synced lyrics timed for another version than the one playing: the video
+// names a version and the lyrics' own track does not, or the other way round,
+// and the two lengths are more than 10 s apart. The lines would light up at
+// the wrong moments (LRCLIB's studio "線描の詩", 307 s, for the 369 s "Live
+// Version"; "梅の子", 242 s, for a 203 s remix), so such lyrics are shown
+// unsynced. Only LRCLIB and NetEase report their own track's length; the other
+// sources answer for the video itself and never misfit.
+static const NSTimeInterval YTMULMMaxVersionLengthGap = 10;
+
+static BOOL YTMULMResultTimingMisfits(YTMULyricsResult *result, YTMULyricsSearchInfo *info) {
+    if (!result.isSynced || result.matchedByVideoId) return NO;
+    if (!(result.duration > 0) || !(info.duration > 0)) return NO;
+    if (fabs(result.duration - info.duration) <= YTMULMMaxVersionLengthGap) return NO;
+    YTMULyricsSearchInfo *asPlayed = YTMULMInfoAsPlayed(info);
+    BOOL videoNamesVersion = NO;
+    for (NSString *title in @[info.title ?: @"", info.alternativeTitle ?: @"", asPlayed.title ?: @""]) {
+        if (YTMULyricsTitleNamesVersion(title)) videoNamesVersion = YES;
+    }
+    return videoNamesVersion != YTMULyricsTitleNamesVersion(result.title);
+}
+
+// A title without the bracketed parts that only name it another way:
+// "冬が始まる (Start of the Winter)" and "影法師みたい (feat. 歌愛ユキ)" are
+// "冬が始まる" and "影法師みたい". A bracket naming a version ("(Morrow Remix)",
+// "(cover)", "(Live)") stays: another version is sung to other timings.
+static NSString *YTMULMBareTitle(NSString *title) {
+    NSString *source = title ?: @"";
+    NSRegularExpression *brackets = YTMULyricsCachedRegex(@"\\s*[\\(（\\[［【〔]([^\\)）\\]］】〕]*)[\\)）\\]］】〕]", 0);
+    NSMutableString *bare = [source mutableCopy];
+    for (NSTextCheckingResult *match in [[brackets matchesInString:source options:0 range:NSMakeRange(0, source.length)] reverseObjectEnumerator]) {
+        NSString *inner = [source substringWithRange:[match rangeAtIndex:1]];
+        if (YTMULyricsTitleMentionsVersion(inner)) continue;
+        [bare replaceCharactersInRange:match.range withString:@""];
+    }
+    NSString *compact = YTMULyricsCompactString(bare);
+    return compact.length ? compact : YTMULyricsCompactString(source);
+}
+
+// The result's title is the searched one with more words run on, outside any
+// bracket and with no separator between: Nubeo's "Dusk" is not "Dusk on us",
+// though containment alone takes it. Run-on words that name a version
+// ("Spiral remake") or one of the artists ("TOKAMERIC Forward") leave it the
+// same song; a separator ("Pixelbrook - Hana") is a credit, not a new title.
+// Words in front count as well as words after: Varnelle's "Silent Tower and
+// Pale Gray Rain Pt. 1" is not velisa's "Gray rain".
+static BOOL YTMULMTitleRunsOn(NSString *resultTitle, NSString *title, NSArray<NSString *> *artists) {
+    NSString *(^words)(NSString *) = ^NSString *(NSString *value) {
+        NSString *bare = [YTMULyricsCachedRegex(@"[\\(（\\[［【〔][^\\)）\\]］】〕]*[\\)）\\]］】〕]", 0)
+                          stringByReplacingMatchesInString:value ?: @"" options:0 range:NSMakeRange(0, value.length) withTemplate:@" "];
+        bare = [YTMULyricsCachedRegex(@"\\s(?:feat\\.?|ft\\.?|featuring)\\s.*$", NSRegularExpressionCaseInsensitive)
+                stringByReplacingMatchesInString:bare options:0 range:NSMakeRange(0, bare.length) withTemplate:@""];
+        bare = [YTMULyricsCachedRegex(@"\\s+", 0) stringByReplacingMatchesInString:bare options:0 range:NSMakeRange(0, bare.length) withTemplate:@" "];
+        return [bare stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]].lowercaseString;
+    };
+    NSString *longer = words(resultTitle), *shorter = words(title);
+    if (!shorter.length || longer.length <= shorter.length) return NO;
+    // The searched title as whole words of the result's: the words before it
+    // and the words after it are what the result runs on with.
+    NSString *padded = [NSString stringWithFormat:@" %@ ", longer];
+    NSRange at = [padded rangeOfString:[NSString stringWithFormat:@" %@ ", shorter]];
+    if (at.location == NSNotFound) return NO;
+    NSCharacterSet *spaces = [NSCharacterSet whitespaceCharacterSet];
+    NSString *before = [[padded substringToIndex:at.location] stringByTrimmingCharactersInSet:spaces];
+    NSString *after = [[padded substringFromIndex:NSMaxRange(at)] stringByTrimmingCharactersInSet:spaces];
+    BOOL (^runsOnWith)(NSString *) = ^BOOL(NSString *extra) {
+        if (!extra.length || !YTMULyricsRegexMatches(extra, @"^[\\p{L}\\p{N}'’ ]+$", 0)) return NO;
+        if (YTMULyricsRegexMatches(extra, @"remix|remake|\\bver\\b|version|\\blive\\b|acoustic|cover|slowed|sped|nightcore|\\bedit\\b|arrange|\\binst\\b|instrumental|karaoke|\\bshort\\b|extended", NSRegularExpressionCaseInsensitive)) return NO;
+        NSString *compactExtra = YTMULyricsCompactString(extra);
+        for (NSString *artist in artists) {
+            if ([artist isKindOfClass:[NSString class]] && [YTMULyricsCompactString(artist) isEqualToString:compactExtra]) return NO;
+        }
+        return YES;
+    };
+    return runsOnWith(before) || runsOnWith(after);
+}
+
+// Another source's lyrics, already taken as this video's song, have the
+// same title and an artist this result has: then this result is that song
+// too. Genius files 冬が始まる under "モモツカゼ (Momotsukaze)", which the
+// channel "Momotsukaze" matches, while NetEase and LRCLIB file the same
+// song under "モモツカゼ" alone and were turned away for it.
+static BOOL YTMULMResultConfirmedBy(YTMULyricsResult *candidate, YTMULyricsResult *confirmed) {
+    if (!candidate.hasText || !confirmed.hasText || candidate == confirmed) return NO;
+    if (!candidate.title.length || !confirmed.title.length) return NO;
+    if (YTMULyricsTitleIsInstrumentalVersion(candidate.title) != YTMULyricsTitleIsInstrumentalVersion(confirmed.title)) return NO;
+    NSString *candidateTitle = YTMULMBareTitle(candidate.title);
+    NSString *confirmedTitle = YTMULMBareTitle(confirmed.title);
+    if (!candidateTitle.length || !confirmedTitle.length) return NO;
+    if (![candidateTitle isEqualToString:confirmedTitle] && YTMULyricsSimilarity(candidateTitle, confirmedTitle) < 0.85) return NO;
+    NSMutableArray<NSString *> *confirmedNames = [NSMutableArray array];
+    for (NSString *name in YTMULMResultArtistNames(confirmed)) {
+        NSString *compact = [name isKindOfClass:[NSString class]] ? YTMULyricsCompactString(name) : @"";
+        if (compact.length) [confirmedNames addObject:compact];
+    }
+    for (NSString *artist in YTMULMResultArtistNames(candidate)) {
+        if (![artist isKindOfClass:[NSString class]]) continue;
+        NSString *needle = YTMULyricsCompactString(artist);
+        BOOL latinOnly = [needle canBeConvertedToEncoding:NSASCIIStringEncoding];
+        if (needle.length < (latinOnly ? 4 : 2)) continue;
+        for (NSString *name in confirmedNames) {
+            if ([name rangeOfString:needle].location != NSNotFound) return YES;
+        }
+    }
+    return NO;
+}
+
 - (BOOL)result:(YTMULyricsResult *)result similarToInfo:(YTMULyricsSearchInfo *)info {
     if (!result.hasText) return NO;
     // Looked up by this video's id: it is this video's song, whatever a
@@ -803,8 +1067,16 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
     NSMutableArray<NSString *> *artists = [NSMutableArray array];
     if (info.title.length) [titles addObject:info.title];
     if (info.artist.length) [artists addObject:info.artist];
+    // A re-pass searches with other names; the player's own count too, and
+    // the AI's answer for this video is filed under them.
+    YTMULyricsSearchInfo *asPlayed = YTMULMInfoAsPlayed(info);
+    if (asPlayed != info) {
+        if (asPlayed.title.length && ![titles containsObject:asPlayed.title]) [titles addObject:asPlayed.title];
+        if (asPlayed.artist.length && ![artists containsObject:asPlayed.artist]) [artists addObject:asPlayed.artist];
+    }
     if (info.videoId.length) {
-        YTMULyricsTitleNormalization *normalized = [[YTMULyricsTitleNormalizer sharedNormalizer] cachedNormalizationForInfo:info requireRawMetadataMatch:YES];
+        NSString *lookupModel = YTMULLMModelIdentity([[YTMUTranslator sharedTranslator] lyricsLookupLLMProvider]);
+        YTMULyricsTitleNormalization *normalized = [[YTMULyricsTitleNormalizer sharedNormalizer] cachedNormalizationForInfo:asPlayed requireRawMetadataMatch:YES model:lookupModel];
         for (NSString *t in normalized.titleCandidates) {
             if (t.length && ![titles containsObject:t]) [titles addObject:t];
         }
@@ -812,15 +1084,24 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
             if (a.length && ![artists containsObject:a]) [artists addObject:a];
         }
     }
+    if (YTMULMResultIsUnwantedInstrumental(result, titles)) return NO;
     if (!titles.count) [titles addObject:@""];
     if (!artists.count) [artists addObject:@""];
+    BOOL credited = YTMULMResultArtistCreditedByVideo(result, info) || (asPlayed != info && YTMULMResultArtistCreditedByVideo(result, asPlayed));
+    NSArray<NSString *> *resultArtists = YTMULMResultArtistNames(result);
+    NSArray<NSString *> *allArtists = [artists arrayByAddingObjectsFromArray:resultArtists];
     for (NSString *title in titles) {
+        // Brackets that only credit or translate are left out first: a
+        // two-character title (星砂) is too short to count as contained in
+        // "星砂 (feat. 灯)", and the edit distance alone gives 0.29.
         BOOL titleOK = !title.length || !result.title.length ||
-                       YTMULyricsSimilarity(result.title, title) >= 0.5;
+                       ((YTMULyricsSimilarity(result.title, title) >= 0.5 && !YTMULMTitleRunsOn(result.title, title, allArtists)) ||
+                        [YTMULMBareTitle(result.title) isEqualToString:YTMULMBareTitle(title)]);
         if (!titleOK) continue;
+        if (credited) return YES;
         for (NSString *artist in artists) {
-            BOOL artistOK = !artist.length || !result.artists.count ||
-                            YTMULMBestArtistSimilarity(result.artists, artist) >= 0.3;
+            BOOL artistOK = !artist.length || !resultArtists.count ||
+                            YTMULMBestArtistSimilarity(resultArtists, artist) >= YTMULMMinArtistSimilarity;
             if (artistOK) return YES;
         }
     }
@@ -890,13 +1171,51 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
     // "Preferred" means "preferred", not "best-effort if synced".
     void (^acceptOrContinue)(YTMULyricsResult *, BOOL) = ^(YTMULyricsResult *result, BOOL fromCache) {
         BOOL similar = [self result:result similarToInfo:info];
-        BOOL syncedOK = !syncedRequested || result.isSynced || providerIsPinned;
-        BOOL isPerfect = similar && syncedOK;
+        if (!similar) {
+            for (YTMULyricsResult *confirmed in pass.confirmedResults) {
+                if (!YTMULMResultConfirmedBy(result, confirmed)) continue;
+                YTMULyricsLog(@"lyrics candidate videoId=%@ source=%@ confirmed by %@ (same title and artist)",
+                              info.videoId, [provider providerName], confirmed.sourceName ?: @"another source");
+                similar = YES;
+                break;
+            }
+        }
+        // Lyrics timed for another version are shown unsynced, so they are
+        // only a fallback when synced lyrics are wanted.
+        BOOL syncedOK = !syncedRequested || (result.isSynced && !YTMULMResultTimingMisfits(result, info)) || providerIsPinned;
+        // Another version of the song is only a fallback: a later source may
+        // have the song itself (NetEase lists "Tightrope (VELTO Remix)"
+        // first, LRCLIB has "Tightrope").
+        BOOL isPerfect = similar && syncedOK && (providerIsPinned || !YTMULMResultIsUnaskedVersion(result, info));
         BOOL hasMore = (pass.index + 1 < pass.providers.count);
 
         if (isPerfect) {
             pass.completion(result, provider, pass.errors);
             return;
+        }
+
+        // This result is the song: any earlier one turned away that has the
+        // same title and artist is the song too, and may be the better one.
+        YTMULyricsResult *rescued = nil;
+        id<YTMULyricsProvider> rescuedProvider = nil;
+        if (similar) {
+            [pass.confirmedResults addObject:result];
+            for (NSArray *rejected in [pass.rejectedResults copy]) {
+                YTMULyricsResult *earlier = rejected[0];
+                if (!YTMULMResultConfirmedBy(earlier, result)) continue;
+                YTMULyricsLog(@"lyrics candidate videoId=%@ source=%@ confirmed by %@ (same title and artist)",
+                              info.videoId, [rejected[1] providerName], [provider providerName]);
+                [pass.rejectedResults removeObject:rejected];
+                [pass.confirmedResults addObject:earlier];
+                if (updateAvailability) [self setAvailability:@"hit" forProvider:rejected[1] notify:YES];
+                if (!syncedRequested || earlier.isSynced) {
+                    pass.completion(earlier, rejected[1], pass.errors);
+                    return;
+                }
+                if (!rescued) { rescued = earlier; rescuedProvider = rejected[1]; }
+            }
+        } else {
+            [pass.rejectedResults addObject:@[result, provider]];
         }
 
         // Imperfect — only consider as fallback when the title and artist
@@ -911,6 +1230,10 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
         if (similar) {
             [self pickBetterFallback:&bestFallback provider:&bestProvider
                             incoming:result incomingProvider:provider info:info];
+            if (rescued) {
+                [self pickBetterFallback:&bestFallback provider:&bestProvider
+                                incoming:rescued incomingProvider:rescuedProvider info:info];
+            }
         } else {
             // The cache-hit and live-response paths above optimistically
             // set availability=hit before we knew if the result was for
@@ -1084,17 +1407,82 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
     [self runProviderPass:rawPass];
 }
 
+#pragma mark - Borrowed word timings
+
+// Lyrics that time only their lines light word by word wherever another
+// source that times words has the same song and the same line: only that
+// source's word times are borrowed, moved onto these lines' timing. The
+// lines on screen — their text, translation and romanization — stay what
+// they are, so a source holding another version of the song (a different
+// edit, an English version) changes nothing: its lines don't match these.
+// Asking such sources first instead and showing their lyrics swapped right
+// lyrics for wrong ones. Reads only the lyrics cache, which the provider
+// pass and the availability probe fill anyway, so it costs no request; runs
+// when lyrics land and again whenever a probe brings a word-timed source.
+- (void)borrowWordTimingsForInfo:(YTMULyricsSearchInfo *)info generation:(NSUInteger)generation notify:(BOOL)notify {
+    if (generation != self.requestGeneration || ![info.videoId isEqualToString:self.activeVideoId]) return;
+    YTMULyricsResult *current = self.currentResult;
+    if (self.state != YTMULyricsFetchStateDone || !current.isSynced) return;
+    BOOL borrowed = current.wordTimingsSource.length > 0;
+    if (current.hasWordTimings && !borrowed) return;   // the source's own
+
+    NSMutableArray<NSArray<YTMULyricLine *> *> *sets = [NSMutableArray array];
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (id<YTMULyricsProvider> provider in [self wordTimingProviders]) {
+        NSString *name = [provider providerName];
+        if ([name isEqualToString:current.sourceName]) continue;
+        YTMULyricsResult *other = [[YTMULyricsCache sharedCache] resultForKey:[YTMULyricsCache cacheKeyForInfo:info source:name]];
+        if (!other.hasWordTimings || ![self result:other similarToInfo:info]) continue;
+        [sets addObject:other.lines];
+        [names addObject:name];
+    }
+    if (!sets.count) return;
+
+    NSMutableArray<YTMULyricLine *> *plain = [NSMutableArray arrayWithCapacity:current.lines.count];
+    for (YTMULyricLine *line in current.lines) {
+        YTMULyricLine *copy = [line copy];
+        copy.words = @[];
+        [plain addObject:copy];
+    }
+    NSUInteger chosen = NSNotFound;
+    NSArray<YTMULyricLine *> *lines = YTMUWordLyricsBorrow(plain, sets, &chosen);
+    if (chosen == NSNotFound) return;
+    NSUInteger timed = 0, timedBefore = 0;
+    for (YTMULyricLine *line in lines) if (line.words.count) timed++;
+    for (YTMULyricLine *line in current.lines) if (line.words.count) timedBefore++;
+    if (borrowed && timed <= timedBefore) return;   // what is on screen is as good
+
+    YTMULyricsResult *updated = [current copy];
+    updated.lines = lines;
+    updated.wordTimingsSource = names[chosen];
+    self.currentResult = updated;
+    YTMULyricsLog(@"word timings borrowed videoId=%@ lyrics=%@ words=%@ lines=%lu/%lu",
+                  info.videoId, current.sourceName, names[chosen], (unsigned long)timed, (unsigned long)lines.count);
+    if (notify) [self notify];
+}
 
 #pragma mark - AI title normalize re-pass
 
 // Best-of similarity between a candidate string and an array of
 // alternates. Returns 0 if either side is empty.
+// Two names written in Latin letters that are only alike by spelling must be
+// closer than YTMULMMinArtistSimilarity: Genius's 2025 "Reverie" by
+// "ILMERIA" is not ilermia.'s 2023 "reverie", though the two names are the
+// same letters in another order (0.71). A spelling variant ("Kenshi
+// Moridzu", 0.92) or one long vowel ("Saaki" / "Saki", 0.8) still counts.
+static const CGFloat YTMULMMinLatinArtistSimilarity = 0.8;
+
+static BOOL YTMULMIsLatinName(NSString *name) {
+    return YTMULyricsRegexMatches(name, @"\\p{L}", 0) && !YTMULyricsRegexMatches(name, @"[^\\p{Latin}\\P{L}]", 0);
+}
+
 static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString *expected) {
     if (!expected.length || !artists.count) return 0.0;
     CGFloat best = 0.0;
     for (NSString *artist in artists) {
         if (![artist isKindOfClass:[NSString class]] || !artist.length) continue;
-        CGFloat sim = YTMULyricsSimilarity(artist, expected);
+        CGFloat sim = YTMULyricsNameSimilarity(artist, expected);
+        if (sim < YTMULMMinLatinArtistSimilarity && YTMULMIsLatinName(artist) && YTMULMIsLatinName(expected)) sim = 0;
         if (sim > best) best = sim;
     }
     return best;
@@ -1106,6 +1494,11 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
     BOOL syncedRequested = YTMULyricsSettingsBool(@"syncedLyricsEnabled", NO) ||
                            YTMULyricsSettingsBool(@"bilingualLyrics", NO);
     if (syncedRequested && !result.isSynced) return NO;
+    if (syncedRequested && YTMULMResultTimingMisfits(result, info)) {
+        YTMULyricsLog(@"quality gate fail: timed for another version result=\"%@\" %.0fs vs info=\"%@\" %.0fs",
+                      result.title, result.duration, info.title, info.duration);
+        return NO;
+    }
 
     // Even when the provider reports inexact=NO, the matched track can be
     // a different song that just shares a title (NetEase routinely returns
@@ -1122,9 +1515,14 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
             return NO;
         }
     }
+    if (YTMULMResultIsUnwantedInstrumental(result, @[info.title ?: @""])) return NO;
+    if (YTMULMResultIsUnaskedVersion(result, info)) {
+        YTMULyricsLog(@"quality gate fail: another version result=\"%@\" vs info=\"%@\"", result.title, info.title);
+        return NO;
+    }
     if (info.artist.length && result.artists.count) {
-        CGFloat best = YTMULMBestArtistSimilarity(result.artists, info.artist);
-        if (best < 0.3) {
+        CGFloat best = YTMULMResultArtistMatch(result, info.artist, info);
+        if (best < YTMULMMinArtistSimilarity) {
             YTMULyricsLog(@"quality gate fail: artist sim %.2f result=[%@] vs info=\"%@\"",
                           (double)best,
                           [result.artists componentsJoinedByString:@", "],
@@ -1138,22 +1536,39 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
 - (double)qualityScoreForResult:(YTMULyricsResult *)result forInfo:(YTMULyricsSearchInfo *)info {
     if (!result.hasText) return 0.0;
     double score = 0.5;                    // baseline for "has any text"
-    if (result.isSynced) score += 0.3;     // synced way better than plain
+    // Synced is way better than plain, unless the lines are timed for
+    // another version and will be shown unsynced.
+    if (result.isSynced && !YTMULMResultTimingMisfits(result, info)) score += 0.3;
     if (!result.inexact) score += 0.15;    // exact title/artist match
     if (result.lines.count > 8) score += 0.05; // long enough to be a real song
 
     // Penalty for matched-track metadata that doesn't look like what the
     // caller searched for. Without this a wrong-song-same-title hit can
     // score 1.0 and drown out the AI re-pass's correct match.
+    // A re-pass's result is also measured against the player's own names.
+    YTMULyricsSearchInfo *asPlayed = YTMULMInfoAsPlayed(info);
     if (info.title.length && result.title.length) {
-        CGFloat titleSim = YTMULyricsSimilarity(result.title, info.title);
+        // Same bare title is the same title, as in the right-song check: the
+        // AI's short title and NetEase's same title with a featuring credit are
+        // far apart by edit distance, which used to sink NetEase's synced
+        // lyrics below a video description's plain ones.
+        CGFloat (^titleMatch)(NSString *) = ^CGFloat(NSString *title) {
+            return [YTMULMBareTitle(result.title) isEqualToString:YTMULMBareTitle(title)] ? 1.0 : YTMULyricsSimilarity(result.title, title);
+        };
+        CGFloat titleSim = titleMatch(info.title);
+        if (asPlayed != info && asPlayed.title.length) titleSim = MAX(titleSim, titleMatch(asPlayed.title));
         if (titleSim < 0.5) score -= 0.4;
         else if (titleSim < 0.8) score -= 0.1;
     }
+    if (YTMULMResultIsUnwantedInstrumental(result, @[info.title ?: @""])) score -= 0.4;
+    // Another version of the song (a remix, a live take) has the words but
+    // other timings: NetEase's "Hana (Pelto & Riri Remix)" used to replace
+    // LRCLIB's "Hana" in a re-pass, at 1.00 against 0.85.
+    else if (YTMULMResultIsUnaskedVersion(result, info)) score -= 0.3;
     if (info.artist.length && result.artists.count) {
-        CGFloat best = YTMULMBestArtistSimilarity(result.artists, info.artist);
-        if (best < 0.3) score -= 0.3;
-        else if (best < 0.6) score -= 0.1;
+        CGFloat best = YTMULMResultArtistMatch(result, info.artist, info);
+        if (asPlayed != info && asPlayed.artist.length) best = MAX(best, YTMULMResultArtistMatch(result, asPlayed.artist, asPlayed));
+        if (best < YTMULMMinArtistSimilarity) score -= 0.3;
     }
     return MAX(0.0, MIN(1.0, score));
 }
@@ -1167,14 +1582,14 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
         return; // raw is good, no need to ask AI
     }
 
-    id<YTMULLMCompletionProvider> llm = [[YTMUTranslator sharedTranslator] currentLLMCompletionProvider];
+    id<YTMULLMCompletionProvider> llm = [[YTMUTranslator sharedTranslator] lyricsLookupLLMProvider];
     if (!llm) {
         YTMULyricsLog(@"normalize skipped videoId=%@ reason=no LLM provider configured", info.videoId);
         return;
     }
     if (![info.videoId length]) return;
 
-    NSString *providerName = [[YTMUTranslator sharedTranslator] currentProviderName];
+    NSString *providerName = [[YTMUTranslator sharedTranslator] lyricsLookupProviderName];
     YTMULyricsTitleNormalizer *normalizer = [YTMULyricsTitleNormalizer sharedNormalizer];
 
     void (^fire)(void) = ^{
@@ -1204,7 +1619,7 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
     // race the correct request after it. If a fresher refresh comes in
     // during the wait, the generation check inside fire() drops the
     // stale call.
-    if ([normalizer cachedNormalizationForInfo:info requireRawMetadataMatch:YES]) {
+    if ([normalizer cachedNormalizationForInfo:info requireRawMetadataMatch:YES model:YTMULLMModelIdentity(llm)]) {
         fire();
         return;
     }
@@ -1232,6 +1647,8 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
     YTMULyricsSearchInfo *candidate = [originalInfo copy];
     candidate.title = normalized.titleCandidates.firstObject ?: originalInfo.title;
     candidate.artist = normalized.artistCandidates.firstObject ?: originalInfo.artist;
+    candidate.playerTitle = originalInfo.title;
+    candidate.playerArtist = originalInfo.artist;
     candidate.alternativeTitle = normalized.titleCandidates.count > 1
         ? normalized.titleCandidates[1]
         : originalInfo.alternativeTitle;
@@ -1258,6 +1675,10 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
         if (!normalizedResult.hasText || newScore <= rawScore) {
             YTMULyricsLog(@"normalize re-pass kept raw videoId=%@ rawScore=%.2f newScore=%.2f",
                           originalInfo.videoId, rawScore, newScore);
+            if (!rawResult.isSynced && !normalizedResult.isSynced) {
+                [self runLocalizedRepassForOriginalInfo:originalInfo normalization:normalized
+                                             bestResult:rawResult bestScore:rawScore generation:generation];
+            }
             return;
         }
         // Replace currentResult with the normalized hit. Mark it under the
@@ -1278,6 +1699,71 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
         [self finishWithResult:normalizedResult info:originalInfo provider:normalizedProvider generation:generation];
     };
     [self runProviderPass:repass];
+}
+
+#pragma mark - Localized names re-pass
+
+// English YouTube Music writes a Japanese artist in Latin letters ("sato
+// noco" for 伊藤乃子) and no reading of a kanji name gets back to it, so the
+// right song, filed under the original name, fails the artist check, and a
+// search by the Latin name finds nothing. When neither pass found synced
+// lyrics for a song the AI says is Japanese, Chinese or Korean and the
+// player's artist is in Latin letters, ask YouTube Music for the names it
+// shows in that language and search once more with them. They are YouTube
+// Music's own names for the same song, not a guess. Once per video and run.
+- (void)runLocalizedRepassForOriginalInfo:(YTMULyricsSearchInfo *)originalInfo
+                            normalization:(YTMULyricsTitleNormalization *)normalized
+                               bestResult:(YTMULyricsResult *)bestResult
+                                bestScore:(double)bestScore
+                               generation:(NSUInteger)generation {
+    NSString *hl = @{@"ja": @"ja", @"zh": @"zh-CN", @"ko": @"ko"}[normalized.language.lowercaseString ?: @""];
+    if (!hl || !originalInfo.videoId.length || !originalInfo.artist.length) return;
+    if (YTMULyricsRegexMatches(originalInfo.artist, @"[\\p{Hiragana}\\p{Katakana}\\p{Han}\\p{Hangul}]", 0)) return;
+    @synchronized (self) {
+        if (!self.localizedRepassVideoIds || self.localizedRepassVideoIds.count > 500) self.localizedRepassVideoIds = [NSMutableSet set];
+        if ([self.localizedRepassVideoIds containsObject:originalInfo.videoId]) return;
+        [self.localizedRepassVideoIds addObject:originalInfo.videoId];
+    }
+    [[YTMUInnerTubeDescriptionFetcher sharedFetcher] fetchLocalizedNamesForVideoId:originalInfo.videoId language:hl completion:^(NSString *title, NSString *artist) {
+        if (generation != self.requestGeneration || ![originalInfo.videoId isEqualToString:self.activeVideoId]) return;
+        NSString *aiTitle = normalized.titleCandidates.firstObject ?: @"";
+        NSString *compactTitle = YTMULyricsCompactString(title ?: @"");
+        BOOL newArtist = artist.length && ![YTMULyricsCompactString(artist) isEqualToString:YTMULyricsCompactString(originalInfo.artist)];
+        BOOL newTitle = compactTitle.length && ![compactTitle isEqualToString:YTMULyricsCompactString(originalInfo.title ?: @"")] &&
+                        ![compactTitle isEqualToString:YTMULyricsCompactString(aiTitle)];
+        if (!newArtist && !newTitle) {
+            YTMULyricsLog(@"localized re-pass skipped videoId=%@ hl=%@ — same names", originalInfo.videoId, hl);
+            return;
+        }
+        YTMULyricsSearchInfo *candidate = [originalInfo copy];
+        candidate.title = title.length ? title : (aiTitle.length ? aiTitle : originalInfo.title);
+        candidate.artist = artist.length ? artist : originalInfo.artist;
+        candidate.playerTitle = originalInfo.title;
+        candidate.playerArtist = originalInfo.artist;
+        if (aiTitle.length && ![YTMULyricsCompactString(aiTitle) isEqualToString:YTMULyricsCompactString(candidate.title)]) candidate.alternativeTitle = aiTitle;
+        YTMULyricsLog(@"localized re-pass start videoId=%@ hl=%@ title=\"%@\" artist=\"%@\"", originalInfo.videoId, hl, candidate.title, candidate.artist);
+        YTMULyricsProviderPass *pass = [[YTMULyricsProviderPass alloc] init];
+        pass.providers = [self orderedProviders];
+        pass.info = candidate;
+        pass.generation = generation;
+        pass.errors = [NSMutableArray array];
+        pass.updateAvailability = NO;
+        pass.completion = ^(YTMULyricsResult *result, id<YTMULyricsProvider> provider, NSArray<NSString *> *errors) {
+            if (generation != self.requestGeneration || ![originalInfo.videoId isEqualToString:self.activeVideoId]) return;
+            double score = [self qualityScoreForResult:result forInfo:candidate];
+            if (!result.hasText || (bestResult.hasText && score <= bestScore)) {
+                YTMULyricsLog(@"localized re-pass found nothing better videoId=%@ score=%.2f best=%.2f", originalInfo.videoId, score, bestScore);
+                return;
+            }
+            YTMULyricsLog(@"localized re-pass found videoId=%@ source=%@ synced=%@ score=%.2f", originalInfo.videoId,
+                          [provider providerName], result.isSynced ? @"YES" : @"NO", score);
+            result.title = result.title.length ? result.title : candidate.title;
+            [[YTMULyricsCache sharedCache] storeResult:result
+                                                forKey:[YTMULyricsCache cacheKeyForInfo:originalInfo source:[provider providerName]]];
+            [self finishWithResult:result info:originalInfo provider:provider generation:generation];
+        };
+        [self runProviderPass:pass];
+    }];
 }
 
 @end
