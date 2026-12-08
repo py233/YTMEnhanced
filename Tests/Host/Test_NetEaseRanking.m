@@ -55,9 +55,10 @@ YTMU_TEST(NetEase_candidateRanking_golden) {
     // Captured before the keyword/candidate computation was shared between
     // the two passes: the real "ナミ" twins rank first as strict matches,
     // the Keoru "Dorminal" next, the wrong-artist "Dorminal" still strict
-    // (title-only gate), instrumental + cover only as inexact fallbacks,
-    // THE PALLET and the 20-minute mix excluded.
-    YTMU_ASSERT_EQ_STR(Describe(matches), @"1001*,1008*,1003*,1004*,1002,1006");
+    // (title-only gate), the cover only as an inexact fallback, the
+    // instrumental (its lyrics are a placeholder line), THE PALLET and the
+    // 20-minute mix excluded.
+    YTMU_ASSERT_EQ_STR(Describe(matches), @"1001*,1008*,1003*,1004*,1006");
     YTMU_ASSERT_EQ_STR([[p keywordsForInfo:FixtureInfo()] componentsJoinedByString:@" | "],
                        @"ナミ | ナミ Keoru | ナミ IA | ナミ - Dorminal | ナミ - Dorminal Keoru | ナミ - Dorminal IA | Dorminal | Dorminal Keoru | Dorminal IA");
 }
@@ -76,4 +77,27 @@ YTMU_TEST(NetEase_candidateRanking_isIndependentOfInputOrder) {
     NSArray *reversed = [[FixtureSongs() reverseObjectEnumerator] allObjects];
     YTMU_ASSERT_EQ_STR(Describe([p candidateSongsFromSongs:reversed info:FixtureInfo()]),
                        Describe([p candidateSongsFromSongs:FixtureSongs() info:FixtureInfo()]));
+}
+
+// NetEase listed "Tightrope (VELTO Remix)" above three plain "Tightrope"s
+// and its lyrics, sung to the remix's timings, were shown. The song itself
+// goes first; the remix stays as a later candidate, and asked for by name it
+// is the song.
+YTMU_TEST(NetEase_candidateRanking_unaskedVersionGoesAfterTheSong) {
+    YTMUTestSetSettings(@{@"lyricsShowInexact": @YES});
+    YTMUNetEaseProvider *p = [[YTMUNetEaseProvider alloc] init];
+    NSArray *songs = @[
+        Song(2001, @"Tightrope (VELTO Remix)", @[@"Hollis Marrow"], 214),
+        Song(2002, @"Tightrope", @[@"Hollis Marrow"], 214),
+    ];
+    YTMULyricsSearchInfo *info = [[YTMULyricsSearchInfo alloc] init];
+    info.videoId = @"ne-version";
+    info.title = @"Tightrope";
+    info.artist = @"Hollis Marrow";
+    info.duration = 214;
+    YTMU_ASSERT_EQ_STR(Describe([p candidateSongsFromSongs:songs info:info]), @"2002*,2001*");
+
+    info.title = @"Tightrope (VELTO Remix)";
+    NSArray *asked = [p candidateSongsFromSongs:songs info:info];
+    YTMU_ASSERT_EQ_STR([asked.firstObject[@"song"][@"id"] description], @"2001");
 }

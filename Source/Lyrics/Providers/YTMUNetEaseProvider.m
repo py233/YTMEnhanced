@@ -3,13 +3,13 @@
 #import "../YTMUWordLyrics.h"
 #import "../../Utils/NSBundle+YTMU.h"
 #import "../../Utils/YTMUConcurrencyLimiter.h"
+#import "../../Utils/YTMUInflightCoalescer.h"
+#import "../../Utils/YTMURefusalBackoff.h"
 #import <CommonCrypto/CommonCrypto.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <float.h>
 
 static NSString *const YTMUNetEaseAESKey = @"e82ckenh8dichen8";
-static NSString *const YTMUNetEaseEncodeKey = @"3go8&$8*3*3h0k(2)2";
-static NSString *const YTMUNetEaseCheckToken = @"9ca17ae2e6ffcda170e2e6ee8ad85dba908ca4d74da9ac8ea2d44e938f9eadc66da5a8979af572a5a9b68ac12af0feaec3b92aa69af9b1d372f6b8adccb35e968b9bb6c14f908d0099fb6ff48efdacd361f5b6ee9e";
 
 static BOOL YTMUNetEaseHasJapaneseOrCJK(NSString *value) {
     return YTMULyricsRegexMatches(value, @"[\\u3040-\\u30ff\\u3400-\\u9fff]", 0);
@@ -25,6 +25,16 @@ static BOOL YTMUNetEaseHasNonLatinRomanizableText(NSString *value) {
 
 static BOOL YTMUNetEaseRegexTest(NSString *value, NSString *pattern) {
     return YTMULyricsRegexMatches(value, pattern, NSRegularExpressionCaseInsensitive);
+}
+
+// NetEase files a song without words under a stock lyric — "纯音乐，请欣赏"
+// ("instrumental, please enjoy") or "此歌曲为没有填词的纯音乐，请您欣赏" — rather than
+// an empty one. That is NetEase saying "no lyrics", so it is skipped like an
+// empty lyric instead of being shown (or accepted for another song's video).
+static BOOL YTMUNetEaseLyricsAreNoLyricsNotice(NSString *plainLyrics) {
+    NSString *compact = YTMULyricsCompactString(plainLyrics ?: @"");
+    if (!compact.length || compact.length > 24) return NO;
+    return [compact containsString:@"纯音乐"] && [compact containsString:@"欣赏"];
 }
 
 // --- Candidate scoring -------------------------------------------------
@@ -47,6 +57,9 @@ static const CGFloat YTMUNetEaseDurationScoreWhenUnknown = 0.2;
 // Ranking: scores closer than this are considered tied on score and fall
 // back to duration delta, then song id.
 static const CGFloat YTMUNetEaseScoreTieWindow = 0.08;
+// How far a remix / cover / live version nobody searched for sorts below the
+// song: about a fifth of a title match.
+static const CGFloat YTMUNetEaseUnaskedVersionPenalty = 0.3;
 // Strict gate.
 static const CGFloat YTMUNetEaseStrictMinTitle = 0.72;
 static const NSTimeInterval YTMUNetEaseStrictMaxDurationDelta = 25;          // hard cut
@@ -64,10 +77,43 @@ static const CGFloat YTMUNetEaseInexactMinArtist = 0.25;
 static const CGFloat YTMUNetEaseInexactLatinTitleOverride = 0.90;
 static const CGFloat YTMUNetEaseInexactMinArtistAmbiguousLatin = 0.45;
 static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
+// A matched song whose artist scores below this against the player's gets
+// its artists' other names looked up (see -fetchAliasesForArtistIds:).
+static const CGFloat YTMUNetEaseArtistAliasLookupBelow = 0.6;
+// …and only when the title is all but the same: another name for the artist
+// only decides whether a same-titled song is the one searched for.
+static const CGFloat YTMUNetEaseArtistAliasLookupTitleAtLeast = 0.85;
+
+// NetEase answers a client that searches too often with "API error 405" for
+// a while (minutes to over an hour). The limit follows the anonymous guest account a request
+// carries: the provider used to register one with a device id taken from
+// another project, so every install (and that project's users) shared one
+// guest and one 405 bucket. So no request carries a
+// guest or a stored cookie (`HTTPShouldHandleCookies = NO`: the shared
+// session would otherwise send what earlier builds stored); the only Cookie
+// header is the client fields every eapi request repeats (see `eapiPath:`).
+// A song's two refreshes and the availability probe ask for many
+// of the same keywords, so each keyword's answer is kept for a while and
+// concurrent asks share one request; after a 405 nothing more is sent for a
+// pause that doubles with each refusal in a row, rather than every song
+// adding refused requests and reporting "no lyrics" for songs NetEase has.
+static const NSTimeInterval YTMUNetEaseSearchCacheTTL = 10 * 60;
+static const NSUInteger YTMUNetEaseSearchCacheLimit = 300;
+static const NSTimeInterval YTMUNetEaseRefusalPause = 10 * 60;
+static const NSTimeInterval YTMUNetEaseRefusalPauseMax = 60 * 60;
+static const NSInteger YTMUNetEaseRateLimitCode = 405;
+
+// A burst can also be refused with `code: 406` first, then 405.
+static BOOL YTMUNetEaseIsRefusal(NSError *error) {
+    return [error.domain isEqualToString:@"YTMUNetEase"] && (error.code == YTMUNetEaseRateLimitCode || error.code == 406);
+}
 
 @interface YTMUNetEaseProvider ()
-@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *cookies;
-@property (nonatomic) BOOL initialized;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary *> *searchCache;   // keyword → {songs, at}
+@property (nonatomic, strong) YTMUInflightCoalescer *searchInflight;
+@property (nonatomic, strong) YTMURefusalBackoff *refusals;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSArray<NSString *> *> *artistAliasCache; // artist id → other names
+@property (nonatomic, strong) YTMUInflightCoalescer *artistInflight;
 @end
 
 // Everything derived from the search info that both the keyword pass and
@@ -83,12 +129,36 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
 @implementation YTMUNetEaseSearchContext
 @end
 
+// Other names NetEase files an artist under: `alias` / `alia` (川風邪 is
+// also "kawakaze"), `tns` / `trans` / `transNames` (translated names). A song
+// search answers with these empty; the artist's own record
+// (`/artist/head/info/get`) has them.
+static NSArray<NSString *> *YTMUNetEaseArtistAliases(id artist) {
+    if (![artist isKindOfClass:[NSDictionary class]]) return @[];
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSString *key in @[@"alias", @"alia", @"tns", @"trans", @"transNames"]) {
+        id value = ((NSDictionary *)artist)[key];
+        NSArray *values = [value isKindOfClass:[NSArray class]] ? value : ([value isKindOfClass:[NSString class]] ? @[value] : @[]);
+        for (id item in values) {
+            if ([item isKindOfClass:[NSString class]] && [(NSString *)item length] && ![names containsObject:item]) [names addObject:item];
+        }
+    }
+    return names;
+}
+
 @implementation YTMUNetEaseProvider
 
 - (instancetype)init {
     self = [super init];
     if (self) {
-        _cookies = [NSMutableDictionary dictionary];
+        _searchCache = [NSMutableDictionary dictionary];
+        _searchInflight = [[YTMUInflightCoalescer alloc] init];
+        _artistAliasCache = [NSMutableDictionary dictionary];
+        _artistInflight = [[YTMUInflightCoalescer alloc] init];
+        _refusals = [[YTMURefusalBackoff alloc] initWithBase:YTMUNetEaseRefusalPause max:YTMUNetEaseRefusalPauseMax];
+        _endpointBaseURL = @"https://interfacepc.music.163.com";   // api-enhanced's eapiDomain
+        _wordLibraryBaseURLs = @[@"https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main",
+                                 @"https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main"];
     }
     return self;
 }
@@ -118,19 +188,6 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     return out;
 }
 
-- (NSString *)encodeDeviceId:(NSString *)deviceId {
-    NSMutableData *xored = [NSMutableData dataWithCapacity:deviceId.length];
-    for (NSUInteger i = 0; i < deviceId.length; i++) {
-        unichar c = [deviceId characterAtIndex:i];
-        unichar k = [YTMUNetEaseEncodeKey characterAtIndex:i % YTMUNetEaseEncodeKey.length];
-        unsigned char byte = (unsigned char)(c ^ k);
-        [xored appendBytes:&byte length:1];
-    }
-    NSString *hash = [[self md5DataForData:xored] base64EncodedStringWithOptions:0];
-    NSString *combined = [NSString stringWithFormat:@"%@ %@", deviceId, hash];
-    return [[combined dataUsingEncoding:NSISOLatin1StringEncoding] base64EncodedStringWithOptions:0];
-}
-
 - (NSString *)hexAESForString:(NSString *)string {
     NSData *data = [string dataUsingEncoding:NSUTF8StringEncoding] ?: [NSData data];
     NSData *key = [YTMUNetEaseAESKey dataUsingEncoding:NSUTF8StringEncoding];
@@ -155,68 +212,78 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     return hex;
 }
 
-// `cookies` is read while building a request (whichever thread searches)
-// and written from NSURLSession's completion queue; both sides take the
-// same lock so an enumeration never races a set.
-- (NSString *)cookieHeader {
-    NSMutableArray *parts = [NSMutableArray array];
-    @synchronized (self.cookies) {
-        [self.cookies enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *obj, BOOL *stop) {
-            [parts addObject:[NSString stringWithFormat:@"%@=%@", key, obj]];
-        }];
-    }
-    return [parts componentsJoinedByString:@"; "];
+// encodeURIComponent's unreserved set, for the Cookie header.
+static NSString *YTMUNetEaseURIComponent(NSString *value) {
+    static NSCharacterSet *allowed;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        allowed = [NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"];
+    });
+    return [value stringByAddingPercentEncodingWithAllowedCharacters:allowed] ?: @"";
 }
 
-// Foundation's cookie parser understands the folded Set-Cookie header,
-// including the comma inside an `Expires=Wed, 21 Oct …` attribute that a
-// naive split on "," turned into a bogus cookie.
-- (void)captureCookiesFromResponse:(NSHTTPURLResponse *)response {
-    NSDictionary *fields = response.allHeaderFields;
-    if (!fields.count) return;
-    NSURL *url = response.URL ?: [NSURL URLWithString:@"https://music.163.com/"];
-    for (NSHTTPCookie *cookie in [NSHTTPCookie cookiesWithResponseHeaderFields:fields forURL:url]) {
-        if (!cookie.name.length || !cookie.value.length) continue;
-        @synchronized (self.cookies) { self.cookies[cookie.name] = cookie.value; }
-    }
-}
-
+// Every call is made the way api-enhanced (NeteaseCloudMusicApiEnhanced/
+// api-enhanced, `util/request.js` `createRequest`, crypto `eapi`, the default
+// its `config.json` sets) makes it for a client without cookies: a POST to
+// its `eapiDomain` + `/eapi/<path>`; the module's data plus `e_r: false` and
+// a `header` object — the PC client of its `osMap` (os, appver, osver,
+// channel), versioncode 140, buildver = now in seconds, resolution
+// 1920x1080, an empty `__csrf`, a fresh requestId — encrypted as `params`;
+// the same header fields as the Cookie header; its iPhone api User-Agent.
+// What it adds that is left out here on purpose: the anonymous guest
+// (`MUSIC_A` from `register/anonimous`, and the `deviceId` that comes with
+// it) and `NMTID` (see the 405 note above), and the random-IP headers. When
+// NetEase changes something, diff against that file and the module named at
+// each call.
 - (void)eapiPath:(NSString *)path
             data:(NSDictionary *)data
-          params:(NSDictionary<NSString *, NSString *> *)params
       completion:(void(^)(NSDictionary *json, NSError *error))completion {
+    NSDate *now = [NSDate date];
+    long long nowMs = (long long)(now.timeIntervalSince1970 * 1000);
+    NSArray<NSArray<NSString *> *> *header = @[
+        @[@"osver", @"Microsoft-Windows-10-Professional-build-19045-64bit"],
+        @[@"os", @"pc"],
+        @[@"appver", @"3.1.17.204416"],
+        @[@"versioncode", @"140"],
+        @[@"mobilename", @""],
+        @[@"buildver", [NSString stringWithFormat:@"%lld", nowMs / 1000]],
+        @[@"resolution", @"1920x1080"],
+        @[@"__csrf", @""],
+        @[@"channel", @"netease"],
+        @[@"requestId", [NSString stringWithFormat:@"%lld_%04u", nowMs, arc4random_uniform(1000)]],
+    ];
+    NSMutableDictionary *headerObject = [NSMutableDictionary dictionary];
+    NSMutableArray<NSString *> *cookieParts = [NSMutableArray array];
+    for (NSArray<NSString *> *field in header) {
+        headerObject[field[0]] = field[1];
+        [cookieParts addObject:[NSString stringWithFormat:@"%@=%@", YTMUNetEaseURIComponent(field[0]), YTMUNetEaseURIComponent(field[1])]];
+    }
     NSMutableDictionary *bodyData = [NSMutableDictionary dictionaryWithDictionary:data ?: @{}];
-    bodyData[@"header"] = YTMULyricsJSONStringFromObject(@{
-        @"os": @"osx",
-        @"appver": @"3.0.14",
-        @"requestId": @"0",
-        @"osver": @"15.6.1",
-    });
-    NSString *body = YTMULyricsJSONStringFromObject(bodyData);
-    NSString *sign = [self md5Hex:[NSString stringWithFormat:@"nobody/api%@use%@md5forencrypt", path, body]];
-    NSString *payload = [NSString stringWithFormat:@"/api%@-36cd479b6b5-%@-36cd479b6b5-%@", path, body, sign];
-    NSString *encrypted = [self hexAESForString:payload];
+    bodyData[@"e_r"] = @NO;
+    bodyData[@"header"] = headerObject;
+    // JSON.stringify leaves "/" alone ("AB/CD").
+    NSData *bodyJSON = [NSJSONSerialization dataWithJSONObject:bodyData options:NSJSONWritingWithoutEscapingSlashes error:nil];
+    NSString *body = bodyJSON ? [[NSString alloc] initWithData:bodyJSON encoding:NSUTF8StringEncoding] : nil;
+    NSString *sign = body ? [self md5Hex:[NSString stringWithFormat:@"nobody/api%@use%@md5forencrypt", path, body]] : nil;
+    NSString *encrypted = sign ? [self hexAESForString:[NSString stringWithFormat:@"/api%@-36cd479b6b5-%@-36cd479b6b5-%@", path, body, sign]] : nil;
     if (!encrypted.length) {
         completion(nil, [NSError errorWithDomain:@"YTMUNetEase" code:1 userInfo:@{NSLocalizedDescriptionKey: YTMULocalized(@"LYRICS_ERROR_NETEASE_CRYPTO", @"NetEase encryption failed")}]);
         return;
     }
 
-    NSMutableArray *queryParts = [NSMutableArray array];
-    [params enumerateKeysAndObjectsUsingBlock:^(NSString *key, NSString *obj, BOOL *stop) {
-        [queryParts addObject:[NSString stringWithFormat:@"%@=%@", key, YTMULyricsEncodeQuery(obj)]];
-    }];
-    NSString *url = [NSString stringWithFormat:@"https://interface.music.163.com/eapi%@%@", path, queryParts.count ? [@"?" stringByAppendingString:[queryParts componentsJoinedByString:@"&"]] : @""];
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithFormat:@"%@/eapi%@", self.endpointBaseURL, path]]];
     request.HTTPMethod = @"POST";
     // Default NSURLRequest timeout is 60s. Without an explicit cap a
     // misbehaving NetEase API call would block the entire raw-pass
     // pipeline for a full minute. 8s is comfortable for healthy
     // responses (typically <2s) and keeps the worst-case bounded.
     request.timeoutInterval = 8.0;
-    [request setValue:@"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) NeteaseMusicDesktop/3.0.14.2534" forHTTPHeaderField:@"User-Agent"];
+    [request setValue:@"NeteaseMusic 9.0.90/5038 (iPhone; iOS 16.2; zh_CN)" forHTTPHeaderField:@"User-Agent"];
     [request setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
-    NSString *cookie = [self cookieHeader];
-    if (cookie.length) [request setValue:cookie forHTTPHeaderField:@"Cookie"];
+    // Only the header fields above: the shared session's cookie store is left
+    // out, so nothing an earlier build stored (a guest) goes with it.
+    request.HTTPShouldHandleCookies = NO;
+    [request setValue:[cookieParts componentsJoinedByString:@"; "] forHTTPHeaderField:@"Cookie"];
     request.HTTPBody = [[NSString stringWithFormat:@"params=%@", YTMULyricsEncodeQuery(encrypted)] dataUsingEncoding:NSUTF8StringEncoding];
 
     [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *responseData, NSURLResponse *response, NSError *error) {
@@ -225,7 +292,6 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
             return;
         }
         NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
-        [self captureCookiesFromResponse:http];
         NSInteger status = http.statusCode;
         if (status < 200 || status >= 300) {
             completion(nil, [NSError errorWithDomain:@"YTMUNetEase" code:status userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:YTMULocalized(@"LYRICS_ERROR_HTTP_STATUS_FORMAT", @"HTTP %ld"), (long)status]}]);
@@ -238,30 +304,13 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
         }
         NSNumber *code = YTMULyricsJSONNumberAtPath(json, @[@"code"]);
         if (code && code.integerValue != 200) {
+            id message = json[@"msg"] ?: json[@"message"];
+            YTMULyricsLog(@"NetEase %@ answered code=%ld msg=%@", path, (long)code.integerValue, [message isKindOfClass:[NSString class]] ? message : @"");
             completion(nil, [NSError errorWithDomain:@"YTMUNetEase" code:code.integerValue userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:YTMULocalized(@"LYRICS_ERROR_NETEASE_API_FORMAT", @"API error %ld"), (long)code.integerValue]}]);
             return;
         }
         completion(json, nil);
     }] resume];
-}
-
-- (void)registerIfNeeded:(void(^)(void))ready failure:(void(^)(NSError *error))failure {
-    if (self.initialized) {
-        ready();
-        return;
-    }
-    NSString *deviceId = @"7B79802670C7A45DB9091976D71E0AE829E28926C6C34A1B8644";
-    [self eapiPath:@"/register/anonimous"
-              data:@{@"username": [self encodeDeviceId:deviceId]}
-            params:@{@"_nmclfl": @"1"}
-        completion:^(NSDictionary *json, NSError *error) {
-        if (error) {
-            failure(error);
-            return;
-        }
-        self.initialized = YES;
-        ready();
-    }];
 }
 
 - (NSDictionary *)parseSong:(id)raw {
@@ -276,33 +325,98 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     return @{@"id": resourceId, @"name": name, @"artists": artists ?: @[], @"duration": duration};
 }
 
-- (void)searchSongs:(NSString *)keyword completion:(void(^)(NSArray<NSDictionary *> *songs))completion {
-    [self eapiPath:@"/search/song/list/page"
-              data:@{@"offset": @"0",
-                     @"scene": @"NORMAL",
-                     @"needCorrect": @"true",
-                     @"checkToken": YTMUNetEaseCheckToken,
-                     @"keyword": keyword ?: @"",
-                     @"limit": @"10",
-                     @"verifyId": @1}
-            params:@{@"_nmclfl": @"1"}
+#pragma mark - Rate limit
+
+- (NSError *)rateLimitError {
+    return [NSError errorWithDomain:@"YTMUNetEase" code:YTMUNetEaseRateLimitCode userInfo:@{
+        NSLocalizedDescriptionKey: [NSString stringWithFormat:YTMULocalized(@"LYRICS_ERROR_NETEASE_API_FORMAT", @"API error %ld"), (long)YTMUNetEaseRateLimitCode]
+    }];
+}
+
+- (BOOL)isPaused {
+    return self.refusals.isPaused;
+}
+
+// A refusal while already paused came from a request sent alongside the one
+// that started the pause; it does not lengthen it.
+- (void)noteRefusal {
+    NSTimeInterval pause = [self.refusals noteRefusalWaiting:0];
+    if (pause > 0) YTMULyricsLog(@"NetEase refused a search; not asking NetEase for %.0f min", pause / 60.0);
+}
+
+- (void)noteAnswered {
+    [self.refusals noteAnswered];
+}
+
+- (nullable NSArray<NSDictionary *> *)cachedSongsForKeyword:(NSString *)keyword {
+    @synchronized (self.searchCache) {
+        NSDictionary *entry = self.searchCache[keyword];
+        if (!entry) return nil;
+        if ([[NSDate date] timeIntervalSince1970] - [entry[@"at"] doubleValue] > YTMUNetEaseSearchCacheTTL) {
+            [self.searchCache removeObjectForKey:keyword];
+            return nil;
+        }
+        return entry[@"songs"];
+    }
+}
+
+- (void)storeSongs:(NSArray<NSDictionary *> *)songs forKeyword:(NSString *)keyword {
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    @synchronized (self.searchCache) {
+        if (self.searchCache.count >= YTMUNetEaseSearchCacheLimit) {
+            NSString *oldestKey = nil;
+            double oldest = DBL_MAX;
+            for (NSString *key in self.searchCache.allKeys) {
+                double at = [self.searchCache[key][@"at"] doubleValue];
+                if (now - at > YTMUNetEaseSearchCacheTTL) { [self.searchCache removeObjectForKey:key]; continue; }
+                if (at < oldest) { oldest = at; oldestKey = key; }
+            }
+            if (self.searchCache.count >= YTMUNetEaseSearchCacheLimit && oldestKey) [self.searchCache removeObjectForKey:oldestKey];
+        }
+        self.searchCache[keyword] = @{@"songs": songs ?: @[], @"at": @(now)};
+    }
+}
+
+// songs is empty (never nil) when error is set.
+- (void)searchSongs:(NSString *)keyword completion:(void(^)(NSArray<NSDictionary *> *songs, NSError *_Nullable error))completion {
+    NSString *key = keyword ?: @"";
+    NSArray<NSDictionary *> *cached = [self cachedSongsForKeyword:key];
+    if (cached) {
+        completion(cached, nil);
+        return;
+    }
+    if ([self isPaused]) {
+        completion(@[], [self rateLimitError]);
+        return;
+    }
+    if (![self.searchInflight beginOrJoinKey:key completion:completion]) return;
+    // `cloudsearch/pc`, not the newer `search/song/list/page`: the newer one
+    // wants a risk-control checkToken and refuses bursts of
+    // searches (code 406); cloudsearch does not. Thirty results,
+    // api-enhanced's default: cloudsearch orders by popularity, so for a
+    // common title the right artist's song can come far down. Data as
+    // api-enhanced's `module/cloudsearch.js` sends it.
+    [self eapiPath:@"/cloudsearch/pc"
+              data:@{@"s": key, @"type": @1, @"limit": @30, @"offset": @0, @"total": @YES}
         completion:^(NSDictionary *json, NSError *error) {
-        if (error) {
-            YTMULyricsLog(@"NetEase search failed keyword=%@ error=%@", keyword, error.localizedDescription);
-            completion(@[]);
-            return;
-        }
-        NSMutableArray *rawItems = [NSMutableArray array];
-        NSArray *resources = YTMULyricsJSONArrayAtPath(json, @[@"data", @"resources"]);
-        NSArray *songs = YTMULyricsJSONArrayAtPath(json, @[@"result", @"songs"]);
-        if ([resources isKindOfClass:[NSArray class]]) [rawItems addObjectsFromArray:resources];
-        if ([songs isKindOfClass:[NSArray class]]) [rawItems addObjectsFromArray:songs];
         NSMutableArray *parsed = [NSMutableArray array];
-        for (id raw in rawItems) {
-            NSDictionary *song = [self parseSong:raw];
-            if (song) [parsed addObject:song];
+        if (error) {
+            YTMULyricsLog(@"NetEase search failed keyword=%@ error=%@", key, error.localizedDescription);
+            if (YTMUNetEaseIsRefusal(error)) [self noteRefusal];
+        } else {
+            NSMutableArray *rawItems = [NSMutableArray array];
+            NSArray *resources = YTMULyricsJSONArrayAtPath(json, @[@"data", @"resources"]);
+            NSArray *songs = YTMULyricsJSONArrayAtPath(json, @[@"result", @"songs"]);
+            if ([resources isKindOfClass:[NSArray class]]) [rawItems addObjectsFromArray:resources];
+            if ([songs isKindOfClass:[NSArray class]]) [rawItems addObjectsFromArray:songs];
+            for (id raw in rawItems) {
+                NSDictionary *song = [self parseSong:raw];
+                if (song) [parsed addObject:song];
+            }
+            [self storeSongs:parsed forKeyword:key];
+            [self noteAnswered];
         }
-        completion(parsed);
+        for (void (^waiting)(NSArray<NSDictionary *> *, NSError *) in [self.searchInflight takeCompletionsForKey:key]) waiting(parsed, error);
     }];
 }
 
@@ -660,9 +774,12 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     NSArray *rawArtists = YTMULyricsJSONArrayAtPath(song, @[@"artists"]);
     CGFloat best = 0;
     for (id item in rawArtists) {
-        NSString *name = YTMULyricsJSONStringAtPath(item, @[@"name"]) ?: @"";
-        for (NSString *artist in artistNames) {
-            best = MAX(best, YTMULyricsSimilarity(name, artist));
+        NSMutableArray<NSString *> *names = [NSMutableArray arrayWithObject:YTMULyricsJSONStringAtPath(item, @[@"name"]) ?: @""];
+        [names addObjectsFromArray:YTMUNetEaseArtistAliases(item)];
+        for (NSString *name in names) {
+            for (NSString *artist in artistNames) {
+                best = MAX(best, YTMULyricsNameSimilarity(name, artist));
+            }
         }
     }
     return artistNames.count ? best : 0.5;
@@ -718,10 +835,14 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     NSArray *titleCandidates = context.titleCandidates;
     NSMutableArray<NSDictionary *> *ranked = [NSMutableArray array];
     BOOL hasDuration = isfinite(info.duration) && info.duration > 0;
+    BOOL searchingInstrumental = YTMULyricsTitleIsInstrumentalVersion(info.title) || YTMULyricsTitleIsInstrumentalVersion(info.alternativeTitle);
     for (id candidate in songs) {
         if (![candidate isKindOfClass:[NSDictionary class]]) continue;
         NSDictionary *song = candidate;
         NSString *name = YTMULyricsJSONStringAtPath(song, @[@"name"]) ?: @"";
+        // "(instrumental)" / "off vocal" strip to the same title as the
+        // sung version, and their lyrics are a placeholder line or two.
+        if (YTMULyricsTitleIsInstrumentalVersion(name) && !searchingInstrumental) continue;
         NSString *cleanName = YTMULyricsStripSearchNoise(name);
         NSDictionary *titleMatch = [self bestTitleScoreForSongTitle:cleanName candidates:titleCandidates fallbackInfo:info];
         CGFloat titleScore = [titleMatch[@"score"] doubleValue];
@@ -733,20 +854,26 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
         BOOL ambiguousLatinTitle = latinOnlyTitle && YTMULyricsCompactString(bestTitle.length ? bestTitle : info.title).length <= 6;
         CGFloat durationScore = hasDuration ? MAX(0, 1 - delta / YTMUNetEaseDurationDecaySeconds) : YTMUNetEaseDurationScoreWhenUnknown;
         CGFloat score = titleScore * YTMUNetEaseWeightTitle + artistScore * YTMUNetEaseWeightArtist + durationScore * YTMUNetEaseWeightDuration;
+        // A remix or a cover strips to the song's own title and often lists
+        // first ("Tightrope (VELTO Remix)" above three "Tightrope"s); it
+        // goes after the song itself, and is still there when it is all
+        // NetEase has.
+        BOOL unaskedVersion = YTMULyricsTitleIsUnaskedVersion(name, @[info.title ?: @"", info.alternativeTitle ?: @""]);
         [ranked addObject:@{
             @"song": song,
             @"titleScore": @(titleScore),
             @"artistScore": @(artistScore),
             @"durationDelta": @(delta),
             @"score": @(score),
+            @"rank": @(score - (unaskedVersion ? YTMUNetEaseUnaskedVersionPenalty : 0)),
             @"ambiguousLatinTitle": @(ambiguousLatinTitle),
             @"latinOnlyTitle": @(latinOnlyTitle),
         }];
     }
 
     [ranked sortUsingComparator:^NSComparisonResult(NSDictionary *left, NSDictionary *right) {
-        CGFloat a = [left[@"score"] doubleValue];
-        CGFloat b = [right[@"score"] doubleValue];
+        CGFloat a = [left[@"rank"] doubleValue];
+        CGFloat b = [right[@"rank"] doubleValue];
         if (fabs(b - a) > YTMUNetEaseScoreTieWindow) {
             if (a > b) return NSOrderedAscending;
             if (a < b) return NSOrderedDescending;
@@ -812,15 +939,55 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     return matches;
 }
 
+// The other names NetEase files these artists under, from each artist's own
+// record (a song search leaves them out). Asked only when the matched song's
+// artist does not resemble the player's — the channel "kawakaze" uploading
+// 川風邪's 帰郷 — and remembered per artist for the run; nothing is sent
+// while NetEase is refusing searches.
+- (void)fetchAliasesForArtistIds:(NSArray<NSNumber *> *)artistIds completion:(void(^)(NSArray<NSString *> *aliases))completion {
+    NSMutableArray<NSString *> *aliases = [NSMutableArray array];
+    dispatch_group_t group = dispatch_group_create();
+    for (NSNumber *artistId in [artistIds subarrayWithRange:NSMakeRange(0, MIN(artistIds.count, (NSUInteger)3))]) {
+        NSArray<NSString *> *cached = nil;
+        @synchronized (self.artistAliasCache) { cached = self.artistAliasCache[artistId]; }
+        if (cached) {
+            @synchronized (aliases) { [aliases addObjectsFromArray:cached]; }
+            continue;
+        }
+        if ([self isPaused]) continue;
+        dispatch_group_enter(group);
+        NSString *key = artistId.stringValue;
+        void (^done)(NSArray<NSString *> *) = ^(NSArray<NSString *> *names) {
+            @synchronized (aliases) { [aliases addObjectsFromArray:names ?: @[]]; }
+            dispatch_group_leave(group);
+        };
+        if (![self.artistInflight beginOrJoinKey:key completion:done]) continue;
+        // api-enhanced's `module/artist_detail.js`.
+        [self eapiPath:@"/artist/head/info/get" data:@{@"id": artistId} completion:^(NSDictionary *json, NSError *error) {
+            NSDictionary *artist = error ? nil : YTMULyricsJSONDictionaryAtPath(json, @[@"data", @"artist"]);
+            NSArray<NSString *> *names = nil;
+            if (artist) {
+                names = YTMUNetEaseArtistAliases(artist);
+                @synchronized (self.artistAliasCache) {
+                    if (self.artistAliasCache.count > 500) [self.artistAliasCache removeAllObjects];
+                    self.artistAliasCache[artistId] = names;
+                }
+            }
+            YTMULyricsLog(@"NetEase artist aliases id=%@ aliases=%@ error=%@", key, names ?: @"(failed)", error.localizedDescription ?: @"-");
+            for (void (^waiter)(NSArray<NSString *> *) in [self.artistInflight takeCompletionsForKey:key]) waiter(names);
+        }];
+    }
+    dispatch_group_notify(group, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        completion(aliases);
+    });
+}
+
 - (void)getLyric:(NSNumber *)songId completion:(void(^)(NSDictionary *lyric))completion {
+    // api-enhanced's `module/lyric_new.js`: lrc, tlyric (translation),
+    // romalrc, yrc (word timings) and their versions, as the old -1 flags
+    // also brought.
     [self eapiPath:@"/song/lyric/v1"
-              data:@{@"id": songId,
-                     @"tv": @"-1",
-                     @"yv": @"-1",
-                     @"rv": @"-1",
-                     @"lv": @"-1",
-                     @"verifyId": @1}
-            params:@{@"_nmclfl": @"1"}
+              data:@{@"id": songId, @"cp": @NO, @"tv": @0, @"lv": @0, @"rv": @0, @"kv": @0, @"yv": @0, @"ytv": @0, @"yrv": @0}
         completion:^(NSDictionary *json, NSError *error) {
         completion(error ? nil : json);
     }];
@@ -838,7 +1005,11 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
     if (timeInMs > 12000) return NO;
     NSString *trimmed = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (!trimmed.length) return NO;
-    return YTMUNetEaseRegexTest(trimmed, @"^(?:作词|作詞|作曲|编曲|編曲|制作人|和声|和聲|混音|母带|母帶|录音|錄音|吉他|贝斯|貝斯|鼓|钢琴|鋼琴|键盘|鍵盤|Lyricist|Composer|Arranger|Producer|Mixing|Mastering|Vocal|Guitar|Bass|Drums)\\s*[:：]");
+    // The role can carry a suffix before the colon: "混音工程师 : …",
+    // "母带工程师 : …", "吉他手 : …". A song NetEase has no words for can come
+    // back as these lines alone, which used to show as two lines of synced
+    // "lyrics" (ひるのおと by Inlet) while LRCLIB had the words.
+    return YTMUNetEaseRegexTest(trimmed, @"^(?:作词|作詞|词|詞|作曲|曲|编曲|編曲|制作人|制作|製作|监制|監製|出品|发行|發行|企划|企劃|策划|策劃|和声|和聲|和音|混音|缩混|縮混|母带|母帶|录音|錄音|人声|人聲|调教|調教|调音|調音|吉他|贝斯|貝斯|鼓|钢琴|鋼琴|键盘|鍵盤|弦乐|弦樂|编程|編程|OP|SP|Lyricist|Composer|Arranger|Producer|Mix(?:ing|ed)?|Master(?:ing|ed)?|Vocal|Guitar|Bass|Drums)(?:工程师|工程師|师|師|编写|編寫|者|人|手|\\s*by)?\\s*[:：]");
 }
 
 - (NSArray<YTMULyricLine *> *)normalizedNetEaseLines:(NSArray<YTMULyricLine *> *)sourceLines {
@@ -1015,11 +1186,52 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
         return;
     }
 
+    // NetEase's lyrics and the AMLL file for the same song, side by side.
+    __block NSDictionary *lyricJSON = nil;
+    __block NSArray<YTMULyricLine *> *libraryLines = @[];
+    dispatch_group_t group = dispatch_group_create();
+    dispatch_group_enter(group);
     [self getLyric:songId completion:^(NSDictionary *lyric) {
+        lyricJSON = lyric;
+        dispatch_group_leave(group);
+    }];
+    dispatch_group_enter(group);
+    [self fetchWordLibraryLinesForSongId:songId baseIndex:0 completion:^(NSArray<YTMULyricLine *> *lines) {
+        libraryLines = lines ?: @[];
+        dispatch_group_leave(group);
+    }];
+    // The song's artist under another name than the player's: ask NetEase
+    // what else it calls that artist, alongside the lyrics.
+    __block NSArray<NSString *> *recordAliases = @[];
+    NSMutableArray<NSNumber *> *artistIds = [NSMutableArray array];
+    for (id artist in YTMULyricsJSONArrayAtPath(best, @[@"artists"]) ?: @[]) {
+        NSNumber *artistId = YTMULyricsJSONNumberAtPath(artist, @[@"id"]);
+        if (artistId.longLongValue > 0) [artistIds addObject:artistId];
+    }
+    if (info.artist.length && artistIds.count &&
+        [match[@"titleScore"] doubleValue] >= YTMUNetEaseArtistAliasLookupTitleAtLeast &&
+        [match[@"artistScore"] doubleValue] < YTMUNetEaseArtistAliasLookupBelow) {
+        dispatch_group_enter(group);
+        [self fetchAliasesForArtistIds:artistIds completion:^(NSArray<NSString *> *aliases) {
+            recordAliases = aliases ?: @[];
+            dispatch_group_leave(group);
+        }];
+    }
+    dispatch_group_notify(group, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSDictionary *lyric = lyricJSON;
         NSString *rawLyrics = YTMULyricsJSONStringAtPath(lyric, @[@"lrc", @"lyric"]) ?: @"";
         NSArray<YTMULyricLine *> *parsedLines = [self parseNetEaseLyrics:rawLyrics];
+        // The LRC lines stay what is shown (the translation and romanization
+        // line up with them); AMLL or the yrc only lends them word timings,
+        // whichever matches more of them (AMLL on a tie: people check it).
+        NSString *wordLyrics = YTMULyricsJSONStringAtPath(lyric, @[@"yrc", @"lyric"]) ?: @"";
+        NSUInteger wordSource = NSNotFound;
+        if (parsedLines.count) {
+            NSArray<YTMULyricLine *> *yrcLines = wordLyrics.length ? YTMUWordLyricsLinesFromNetEaseYRC(wordLyrics) : @[];
+            parsedLines = YTMUWordLyricsAttachBest(parsedLines, @[libraryLines, yrcLines], &wordSource);
+        }
         NSString *plainLyrics = [self plainLyricsFromLines:parsedLines];
-        if (!plainLyrics.length) {
+        if (!plainLyrics.length || YTMUNetEaseLyricsAreNoLyricsNotice(plainLyrics)) {
             YTMULyricsLog(@"NetEase skipped empty lyric id=%@ title=%@ rawLength=%lu",
                           songId,
                           YTMULyricsJSONStringAtPath(best, @[@"name"]) ?: @"",
@@ -1033,10 +1245,14 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
         result.sourceName = [self providerName];
         result.title = YTMULyricsJSONStringAtPath(best, @[@"name"]) ?: info.title;
         NSMutableArray *artistNames = [NSMutableArray array];
+        NSMutableArray *artistAliases = [NSMutableArray array];
         for (id artist in YTMULyricsJSONArrayAtPath(best, @[@"artists"]) ?: @[]) {
             NSString *name = YTMULyricsJSONStringAtPath(artist, @[@"name"]);
             if (name.length) [artistNames addObject:name];
+            [artistAliases addObjectsFromArray:YTMUNetEaseArtistAliases(artist)];
         }
+        for (NSString *alias in recordAliases) if (![artistAliases containsObject:alias]) [artistAliases addObject:alias];
+        result.artistAliases = artistAliases;
         result.artists = artistNames.count ? artistNames : (info.artist.length ? @[info.artist] : @[]);
         result.plainLyrics = plainLyrics;
         result.lines = parsedLines;
@@ -1067,22 +1283,28 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
             result.officialTranslationLanguage = @"zh-CN";
             result.officialTranslationProvider = [self providerName];
         }
-        YTMULyricsLog(@"NetEase match title=%@ artists=%@ lines=%lu inexact=%d translation=%d",
+        YTMULyricsLog(@"NetEase match id=%@ title=%@ artists=%@ lines=%lu inexact=%d translation=%d words=%@",
+                      songId,
                       result.title,
                       result.artists,
                       (unsigned long)result.lineTexts.count,
                       result.inexact,
-                      result.officialTranslatedLines.count > 0);
+                      result.officialTranslatedLines.count > 0,
+                      wordSource == 0 ? @"amll" : (wordSource == 1 ? @"yrc" : @"none"));
         completion(result.hasText ? result : nil, nil);
-    }];
+    });
 }
 
 - (void)searchWithInfo:(YTMULyricsSearchInfo *)info completion:(void (^)(YTMULyricsResult *, NSError *))completion {
     // Keyword generation and candidate scoring are regex / similarity
-    // heavy. registerIfNeeded: calls `ready` synchronously once the session
-    // is registered, i.e. on the caller's (main) thread — hop off it first.
-    // Every completion path below already runs on a background queue, so
-    // callers see no difference.
+    // heavy: hop off the caller's (main) thread first. Every completion
+    // path below already runs on a background queue, so callers see no
+    // difference.
+    // Paused after a 405: answer at once, as an error rather than "no lyrics".
+    if ([self isPaused]) {
+        completion(nil, [self rateLimitError]);
+        return;
+    }
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         YTMUNetEaseSearchContext *context = [self searchContextForInfo:info];
         NSArray *keywords = [self keywordsForInfo:info context:context];
@@ -1096,10 +1318,14 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
         // eapi endpoint is quick to rate-limit a burst.
         // Once NetEase refuses, the keywords not yet sent are skipped.
         NSMutableArray *allSongs = [NSMutableArray array];
-        [YTMUConcurrencyLimiter runItems:keywords.count concurrency:6 shouldStart:nil work:^(NSUInteger index, dispatch_block_t done) {
-            [self searchSongs:keywords[index] completion:^(NSArray<NSDictionary *> *songs) {
+        __block NSError *searchError = nil;
+        [YTMUConcurrencyLimiter runItems:keywords.count concurrency:6 shouldStart:^BOOL{
+            return ![self isPaused];
+        } work:^(NSUInteger index, dispatch_block_t done) {
+            [self searchSongs:keywords[index] completion:^(NSArray<NSDictionary *> *songs, NSError *error) {
                 @synchronized (allSongs) {
                     [allSongs addObjectsFromArray:songs];
+                    if (error && (!searchError || YTMUNetEaseIsRefusal(error))) searchError = error;
                 }
                 done();
             }];
@@ -1108,6 +1334,15 @@ static const CGFloat YTMUNetEaseInexactMinScore = 1.25;
             for (NSDictionary *song in allSongs) {
                 NSNumber *songId = YTMULyricsJSONNumberAtPath(song, @[@"id"]);
                 if (songId) unique[songId] = song;
+            }
+            // Nothing found because the searches failed is not "no lyrics";
+            // with some answers in hand, use them.
+            if (!unique.count) {
+                NSError *failure = searchError ?: ([self isPaused] ? [self rateLimitError] : nil);
+                if (failure) {
+                    completion(nil, failure);
+                    return;
+                }
             }
             NSArray<NSDictionary *> *matches = [self candidateSongsFromSongs:unique.allValues info:info context:context];
             if (!matches.count) {

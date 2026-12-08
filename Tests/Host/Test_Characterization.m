@@ -73,16 +73,6 @@ YTMU_TEST(Similarity_shortTitleInsideLongTitle_isNotNearEqual) {
     YTMU_ASSERT(YTMULyricsSimilarity(@"", @"x") == 0, "empty");
 }
 
-YTMU_TEST(NetEase_setCookieWithExpiresComma_isParsedByCookieRules) {
-    YTMUNetEaseProvider *provider = [[YTMUNetEaseProvider alloc] init];
-    NSHTTPURLResponse *response = [[NSHTTPURLResponse alloc] initWithURL:[NSURL URLWithString:@"https://music.163.com/eapi/x"] statusCode:200 HTTPVersion:@"HTTP/1.1"
-        headerFields:@{@"Set-Cookie": @"MUSIC_U=abc; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/; HttpOnly, NMTID=xyz; Max-Age=315360000; Path=/"}];
-    [provider captureCookiesFromResponse:response];
-    NSString *header = [provider cookieHeader];
-    YTMU_ASSERT([header containsString:@"MUSIC_U=abc"] && [header containsString:@"NMTID=xyz"], "both cookies captured: %@", header);
-    YTMU_ASSERT(![header containsString:@"Oct"] && ![header containsString:@"GMT"], "the Expires date must not become a cookie: %@", header);
-}
-
 YTMU_TEST(LyricsCache_archiveRoundTrip_preservesEverythingTheViewsRead) {
     YTMULyricsCache *cache = [YTMULyricsCache sharedCache];
     YTMULyricsResult *result = YTMUTestSyncedResult(@"S", @"Title", @"Artist", 4);
