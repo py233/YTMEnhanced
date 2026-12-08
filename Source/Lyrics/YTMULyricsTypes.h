@@ -81,6 +81,11 @@ typedef NS_ENUM(NSInteger, YTMULyricsFetchState) {
 - (NSArray<NSString *> *)lineTexts;
 - (BOOL)hasText;
 - (BOOL)isSynced;
+// Some line carries word timings.
+- (BOOL)hasWordTimings;
+// The same lyrics without their times: the lines' texts as plain lyrics, with
+// the romanized and translated lines of the lines that have text.
+- (YTMULyricsResult *)unsyncedCopy;
 @end
 
 @interface YTMULyricsSearchInfo : NSObject <NSCopying>
@@ -97,6 +102,13 @@ typedef NS_ENUM(NSInteger, YTMULyricsFetchState) {
 // feed it to the AI title normalizer; the lyrics providers themselves
 // don't read this field.
 @property (nonatomic, copy) NSString *shortDescription;
+// The player's own title and artist, set when this info searches with other
+// names (the AI's, or YouTube Music's in another language). The right-song
+// check compares a result with them as well: the re-pass is another way to
+// find the same song, and the AI calling 霜焼のミト "ミト" must not turn away
+// 霜焼のミト's song.
+@property (nonatomic, copy) NSString *playerTitle;
+@property (nonatomic, copy) NSString *playerArtist;
 @end
 
 @protocol YTMULyricsProvider <NSObject>
@@ -145,9 +157,32 @@ BOOL YTMULyricsRegexMatches(NSString *_Nullable value, NSString *pattern, NSRegu
 NSString *YTMULyricsNormalizeLoose(NSString *value);
 NSString *YTMULyricsCompactString(NSString *value);
 CGFloat YTMULyricsSimilarity(NSString *left, NSString *right);
+// YTMULyricsSimilarity for two names (artists), which also reads a name
+// written in kana, hangul or hanzi out in Latin letters when the other one
+// is written in Latin: English YouTube Music shows ソラミネ as "Soramine"
+// and ぬえろ as "nuero". The reading counts only when it is near-exact.
+// Kanji are read both as Mandarin (林森 = "Lin Sen") and the Japanese way
+// (伊藤乃子 = "ito noco", 森村コータ = "Kota Morimura", either word order).
+CGFloat YTMULyricsNameSimilarity(NSString *left, NSString *right);
+// "(instrumental)", "off vocal", "karaoke", "inst.", "伴奏", "カラオケ"…: a
+// version of the song without the singing.
+BOOL YTMULyricsTitleIsInstrumentalVersion(NSString *title);
+// The words that name a version of a song: remix, live, cover, ver., TV size,
+// カバー… Any of them anywhere in the title.
+BOOL YTMULyricsTitleMentionsVersion(NSString *title);
+// The title names a version in a bracket or after a dash ("Hana (Pelto &
+// Riri Remix)", "Blue - Live"); words of the title itself ("Live Tomorrow",
+// "Cover the Sky") do not.
+BOOL YTMULyricsTitleNamesVersion(NSString *title);
+// The candidate names a version and none of the searched titles mentions
+// one: a remix or a cover where the song itself was searched for.
+BOOL YTMULyricsTitleIsUnaskedVersion(NSString *candidate, NSArray<NSString *> *searched);
 NSArray<NSString *> *YTMULyricsSplitArtists(NSString *artist, NSArray<NSString *> *_Nullable tags);
 NSString *YTMULyricsStripSearchNoise(NSString *value);
 NSString *YTMULyricsEncodeQuery(NSString *value);
+// How long a rate-limited answer asks to be left alone: its Retry-After,
+// either seconds ("120") or an HTTP date, else `fallback`; at most `cap`.
+NSTimeInterval YTMULyricsRetryAfter(NSURLResponse *_Nullable response, NSTimeInterval fallback, NSTimeInterval cap);
 NSString *YTMULyricsJSONStringFromObject(id object);
 id _Nullable YTMULyricsJSONValueAtPath(id _Nullable object, NSArray *path);
 NSDictionary *_Nullable YTMULyricsJSONDictionaryAtPath(id _Nullable object, NSArray *path);

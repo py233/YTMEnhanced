@@ -227,6 +227,38 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
     return self.lines.count > 0;
 }
 
+- (BOOL)hasWordTimings {
+    for (YTMULyricLine *line in self.lines) {
+        if (line.words.count) return YES;
+    }
+    return NO;
+}
+
+- (YTMULyricsResult *)unsyncedCopy {
+    YTMULyricsResult *copy = [self copy];
+    if (!self.lines.count) return copy;
+    NSCharacterSet *blank = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    NSUInteger count = self.lines.count;
+    BOOL keepRomanized = self.romanizedLineTexts.count == count;
+    BOOL keepTranslated = self.officialTranslatedLines.count == count;
+    NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:count];
+    NSMutableArray<NSString *> *romanized = [NSMutableArray array];
+    NSMutableArray<NSString *> *translated = [NSMutableArray array];
+    [self.lines enumerateObjectsUsingBlock:^(YTMULyricLine *line, NSUInteger idx, BOOL *stop) {
+        NSString *text = [line.text ?: @"" stringByTrimmingCharactersInSet:blank];
+        if (!text.length) return;
+        [texts addObject:text];
+        if (keepRomanized) [romanized addObject:self.romanizedLineTexts[idx] ?: @""];
+        if (keepTranslated) [translated addObject:self.officialTranslatedLines[idx] ?: @""];
+    }];
+    copy.plainLyrics = [texts componentsJoinedByString:@"\n"];
+    copy.lines = @[];
+    copy.romanizedLineTexts = keepRomanized ? romanized : @[];
+    copy.officialTranslatedLines = keepTranslated ? translated : @[];
+    copy.wordTimingsSource = @"";
+    return copy;
+}
+
 @end
 
 @implementation YTMULyricsSearchInfo
@@ -241,6 +273,8 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
         _album = @"";
         _tags = @[];
         _shortDescription = @"";
+        _playerTitle = @"";
+        _playerArtist = @"";
     }
     return self;
 }
@@ -255,6 +289,8 @@ NSString *const YTMULyricsSettingChangedKey = @"key";
     copy.duration = self.duration;
     copy.tags = [self.tags copy] ?: @[];
     copy.shortDescription = self.shortDescription ?: @"";
+    copy.playerTitle = self.playerTitle ?: @"";
+    copy.playerArtist = self.playerArtist ?: @"";
     return copy;
 }
 
@@ -412,6 +448,42 @@ NSString *YTMULyricsNormalizeLoose(NSString *value) {
     return [collapsed stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
+BOOL YTMULyricsTitleIsInstrumentalVersion(NSString *title) {
+    if (!title.length) return NO;
+    NSRegularExpression *regex = YTMULyricsCachedRegex(@"instrumental|off[\\s_-]?vocal|karaoke|(?<![\\p{L}])inst(?![\\p{L}])|カラオケ|伴奏|纯音乐|純音楽|オフボーカル", NSRegularExpressionCaseInsensitive);
+    return [regex firstMatchInString:title options:0 range:NSMakeRange(0, title.length)] != nil;
+}
+
+static NSRegularExpression *YTMULyricsVersionRegex(void) {
+    return YTMULyricsCachedRegex(@"remix|\\bver\\b|version|\\blive\\b|\\btour\\b|first\\s*take|retake|remake|re-?record|acoustic|cover|slowed|sped|speed|nightcore|\\bedit|arrange|\\binst\\b|instrumental|off[\\s_-]?vocal|karaoke|tv\\s*size|short|extended|カバー|ライブ|リミックス|アレンジ|弾き語り", NSRegularExpressionCaseInsensitive);
+}
+
+BOOL YTMULyricsTitleMentionsVersion(NSString *title) {
+    if (!title.length) return NO;
+    return [YTMULyricsVersionRegex() firstMatchInString:title options:0 range:NSMakeRange(0, title.length)] != nil;
+}
+
+BOOL YTMULyricsTitleNamesVersion(NSString *title) {
+    if (!title.length) return NO;
+    NSRegularExpression *parts = YTMULyricsCachedRegex(@"[\\(（\\[［【〔]([^\\)）\\]］】〕]*)[\\)）\\]］】〕]|\\s[-–—~～]\\s(.+)$", 0);
+    for (NSTextCheckingResult *match in [parts matchesInString:title options:0 range:NSMakeRange(0, title.length)]) {
+        for (NSUInteger i = 1; i < match.numberOfRanges; i++) {
+            NSRange range = [match rangeAtIndex:i];
+            if (range.location == NSNotFound) continue;
+            if ([YTMULyricsVersionRegex() firstMatchInString:title options:0 range:range]) return YES;
+        }
+    }
+    return NO;
+}
+
+BOOL YTMULyricsTitleIsUnaskedVersion(NSString *candidate, NSArray<NSString *> *searched) {
+    if (!YTMULyricsTitleNamesVersion(candidate)) return NO;
+    for (NSString *title in searched) {
+        if ([title isKindOfClass:[NSString class]] && YTMULyricsTitleMentionsVersion(title)) return NO;
+    }
+    return YES;
+}
+
 NSString *YTMULyricsCompactString(NSString *value) {
     // Memoised: the similarity helpers call this in O(candidates × titles)
     // loops with the same few strings on one side of every comparison.
@@ -465,7 +537,17 @@ static NSUInteger YTMULevenshtein(NSString *a, NSString *b) {
 // characters around the match are not letters or digits. "Hi Zen" inside
 // "Hi Zen (Official Audio)" qualifies; "Sky" inside "Skyflower" does not.
 static BOOL YTMULyricsContainsAtBoundary(NSString *haystack, NSString *needle) {
-    NSString *trimmed = [needle stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    // A title's own closing punctuation ("帰りたくない。") is not part of the
+    // words to look for: "帰りたくない (feat. 鏡音レン)" has no "。".
+    static NSCharacterSet *edges;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableCharacterSet *set = [NSMutableCharacterSet whitespaceAndNewlineCharacterSet];
+        [set formUnionWithCharacterSet:[NSCharacterSet punctuationCharacterSet]];
+        [set formUnionWithCharacterSet:[NSCharacterSet symbolCharacterSet]];
+        edges = [set copy];
+    });
+    NSString *trimmed = [needle stringByTrimmingCharactersInSet:edges];
     if (!trimmed.length || !haystack.length) return NO;
     NSRange range = [haystack rangeOfString:trimmed options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch];
     if (range.location == NSNotFound) return NO;
@@ -499,15 +581,113 @@ CGFloat YTMULyricsSimilarity(NSString *left, NSString *right) {
     return MAX(0, 1.0 - ((CGFloat)distance / (CGFloat)maxLen));
 }
 
+static BOOL YTMULyricsHasNonLatinLetters(NSString *value) {
+    return YTMULyricsRegexMatches(value, @"[\\p{Hiragana}\\p{Katakana}\\p{Han}\\p{Hangul}]", 0);
+}
+
+static NSString *YTMULyricsLatinReading(NSString *value) {
+    static NSCache<NSString *, NSString *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cache = [[NSCache alloc] init];
+        cache.countLimit = 2000;
+    });
+    NSString *cached = [cache objectForKey:value];
+    if (cached) return cached;
+    NSMutableString *mutable = [value mutableCopy];
+    CFStringTransform((__bridge CFMutableStringRef)mutable, NULL, kCFStringTransformToLatin, NO);
+    CFStringTransform((__bridge CFMutableStringRef)mutable, NULL, kCFStringTransformStripCombiningMarks, NO);
+    NSString *reading = [mutable copy];
+    [cache setObject:reading forKey:value];
+    return reading;
+}
+
+// A name with kanji read the Japanese way, by the system's Japanese
+// tokenizer: 森村コータ is "mori mura kō ta" and 伊藤乃子 "itou no ko",
+// where the Mandarin reading above gives "san cun tota" / "zuo teng nai zi".
+static NSString *YTMULyricsJapaneseReading(NSString *value) {
+    static NSCache<NSString *, NSString *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        cache = [[NSCache alloc] init];
+        cache.countLimit = 2000;
+    });
+    NSString *cached = [cache objectForKey:value];
+    if (cached) return cached;
+    CFLocaleRef locale = CFLocaleCreate(NULL, CFSTR("ja"));
+    CFStringTokenizerRef tokenizer = CFStringTokenizerCreate(NULL, (__bridge CFStringRef)value, CFRangeMake(0, (CFIndex)value.length),
+                                                             kCFStringTokenizerUnitWordBoundary, locale);
+    NSMutableArray<NSString *> *words = [NSMutableArray array];
+    while (CFStringTokenizerAdvanceToNextToken(tokenizer) != kCFStringTokenizerTokenNone) {
+        CFRange range = CFStringTokenizerGetCurrentTokenRange(tokenizer);
+        NSString *latin = CFBridgingRelease(CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription));
+        [words addObject:latin.length ? latin : [value substringWithRange:NSMakeRange((NSUInteger)range.location, (NSUInteger)range.length)]];
+    }
+    CFRelease(tokenizer);
+    if (locale) CFRelease(locale);
+    NSString *reading = [words componentsJoinedByString:@" "];
+    [cache setObject:reading forKey:value];
+    return reading;
+}
+
+// Romaji without the long vowels a reading spells out and a written name
+// usually drops ("satou" / "Sato", "yuuki" / "Yuki").
+static NSString *YTMULyricsRomajiKey(NSString *value) {
+    NSString *compact = YTMULyricsCompactString(value);
+    compact = [compact stringByReplacingOccurrencesOfString:@"ou" withString:@"o"];
+    return [compact stringByReplacingOccurrencesOfString:@"uu" withString:@"u"];
+}
+
+// How near a Japanese reading is to the Latin `name`, taken in its own word
+// order or the other way round: English YouTube Music writes 森村コータ as
+// "Kota Morimura". An edit distance only — a reading merely contained in a
+// longer name is not that name.
+static CGFloat YTMULyricsJapaneseReadingSimilarity(NSString *reading, NSString *name) {
+    NSString *read = YTMULyricsRomajiKey(reading);
+    if (!read.length) return 0;
+    NSMutableArray<NSString *> *words = [NSMutableArray array];
+    for (NSString *word in [name componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]) {
+        if (word.length) [words addObject:word];
+    }
+    NSMutableArray<NSString *> *orders = [NSMutableArray arrayWithObject:name];
+    if (words.count > 1) [orders addObject:[words.reverseObjectEnumerator.allObjects componentsJoinedByString:@" "]];
+    CGFloat best = 0;
+    for (NSString *order in orders) {
+        NSString *key = YTMULyricsRomajiKey(order);
+        if (!key.length) continue;
+        NSUInteger distance = YTMULevenshtein(read, key);
+        best = MAX(best, 1.0 - (CGFloat)distance / (CGFloat)MAX(read.length, key.length));
+    }
+    return best;
+}
+
+CGFloat YTMULyricsNameSimilarity(NSString *left, NSString *right) {
+    CGFloat direct = YTMULyricsSimilarity(left, right);
+    if (direct >= 1 || !left.length || !right.length) return direct;
+    BOOL leftScript = YTMULyricsHasNonLatinLetters(left);
+    BOOL rightScript = YTMULyricsHasNonLatinLetters(right);
+    if (leftScript == rightScript) return direct;
+    NSString *latin = leftScript ? right : left;
+    NSString *other = leftScript ? left : right;
+    if (!YTMULyricsRegexMatches(latin, @"[A-Za-z]", 0)) return direct;
+    CGFloat read = YTMULyricsSimilarity(YTMULyricsLatinReading(other), latin);
+    if (YTMULyricsRegexMatches(other, @"\\p{Han}", 0)) {
+        read = MAX(read, YTMULyricsJapaneseReadingSimilarity(YTMULyricsJapaneseReading(other), latin));
+    }
+    return read >= 0.85 ? MAX(direct, read) : direct;
+}
+
+// "feat." needs no space after it ("(feat.IA)", "feat.初音ミク"); a bare
+// "feat" / "ft" does, so "feather" and "loft" stay.
 NSString *YTMULyricsStripSearchNoise(NSString *value) {
     if (!value.length) return @"";
     NSString *out = value;
     NSArray<NSString *> *patterns = @[
-        @"[\\s\\u3000]*[\\(\\[\\{（【［][^\\)\\]\\}）】］]*(?:feat|ft|featuring)\\.?\\s+[^\\)\\]\\}）】］]*[\\)\\]\\}）】］]",
+        @"[\\s\\u3000]*[\\(\\[\\{（【［][^\\)\\]\\}）】］]*(?:feat|ft|featuring)(?:\\.|\\s)\\s*[^\\)\\]\\}）】］]*[\\)\\]\\}）】］]",
         @"[\\s\\u3000]*[\\(\\[\\{（【［][^\\)\\]\\}）】］]*(?:official|music\\s*video|mv|pv|lyric\\s*video|lyrics?|audio|visualizer)[^\\)\\]\\}）】］]*[\\)\\]\\}）】］]",
         @"(?:official|music\\s*video|mv|pv|lyric\\s*video|lyrics?|audio|visualizer|full\\s*ver\\.?|short\\s*ver\\.?)",
         @"(?:公式|オフィシャル|ミュージックビデオ|歌詞付き|字幕|中文字幕|中日字幕|ＭＶ|ＰＶ)",
-        @"(?:^|[\\s\\u3000\\(（\\[])(?:feat|ft|featuring)\\.?\\s+.+$"
+        @"(?:^|[\\s\\u3000\\(（\\[])(?:feat|ft|featuring)(?:\\.|\\s)\\s*.+$"
     ];
     for (NSString *pattern in patterns) {
         NSRegularExpression *re = YTMULyricsCachedRegex(pattern, NSRegularExpressionCaseInsensitive);
@@ -541,8 +721,40 @@ NSArray<NSString *> *YTMULyricsSplitArtists(NSString *artist, NSArray<NSString *
     return items;
 }
 
+NSTimeInterval YTMULyricsRetryAfter(NSURLResponse *response, NSTimeInterval fallback, NSTimeInterval cap) {
+    NSString *value = [response isKindOfClass:[NSHTTPURLResponse class]]
+        ? [[(NSHTTPURLResponse *)response valueForHTTPHeaderField:@"Retry-After"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]]
+        : nil;
+    NSTimeInterval wait = fallback;
+    if (value.length) {
+        NSScanner *scanner = [NSScanner scannerWithString:value];
+        double seconds = 0;
+        if ([scanner scanDouble:&seconds] && scanner.isAtEnd) {
+            wait = MAX(0, seconds);
+        } else {
+            NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
+            formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+            formatter.timeZone = [NSTimeZone timeZoneWithAbbreviation:@"GMT"];
+            formatter.dateFormat = @"EEE, dd MMM yyyy HH:mm:ss zzz";
+            NSDate *date = [formatter dateFromString:value];
+            if (date) wait = MAX(0, [date timeIntervalSinceNow]);
+        }
+    }
+    return MIN(wait, cap);
+}
+
+// URLQueryAllowedCharacterSet is the set allowed in a query as a whole, so it
+// leaves "&", "=" and "+" alone: "Hollis & Brand" then ends the parameter
+// at the "&", and servers read a "+" as a space. A value escapes them too.
 NSString *YTMULyricsEncodeQuery(NSString *value) {
-    return [value stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLQueryAllowedCharacterSet]] ?: @"";
+    static NSCharacterSet *allowed;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableCharacterSet *set = [[NSCharacterSet URLQueryAllowedCharacterSet] mutableCopy];
+        [set removeCharactersInString:@"&=+;#"];
+        allowed = [set copy];
+    });
+    return [value stringByAddingPercentEncodingWithAllowedCharacters:allowed] ?: @"";
 }
 
 NSString *YTMULyricsJSONStringFromObject(id object) {
