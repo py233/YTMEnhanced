@@ -45,6 +45,11 @@ static NSString *YTMULyricsManagerLocalized(NSString *key, NSString *fallback) {
 // several of those; this keeps the chain moving regardless. A late answer
 // is still cached and still updates the availability chip.
 @property (nonatomic) NSTimeInterval providerBudgetSeconds;
+// How long after a lookup that found nothing because a source failed on the
+// network (a timeout, a dropped or switched connection) those sources are
+// asked once more. See -scheduleNetworkRetryForInfo:providers:generation:.
+@property (nonatomic) NSTimeInterval networkRetrySeconds;
+@property (nonatomic, strong) NSMutableSet<NSString *> *networkRetriedVideoIds;   // videos already asked again
 // How long after a result lands (or the chain is exhausted) the remaining
 // providers are probed for the status chips. See
 // -scheduleProbeOfRemainingProviders:generation:afterDelay:.
@@ -86,6 +91,9 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
 // one of the latter (see YTMULMResultConfirmedBy).
 @property (nonatomic, strong) NSMutableArray<YTMULyricsResult *> *confirmedResults;
 @property (nonatomic, strong) NSMutableArray<NSArray *> *rejectedResults;          // @[result, provider]
+// Sources that failed on the network rather than answering (see
+// YTMULMErrorIsTransientNetwork) or ran past the budget.
+@property (nonatomic, strong) NSMutableArray<id<YTMULyricsProvider>> *networkFailures;
 @end
 @implementation YTMULyricsProviderPass
 - (instancetype)init {
@@ -93,6 +101,7 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
     if (self) {
         _confirmedResults = [NSMutableArray array];
         _rejectedResults = [NSMutableArray array];
+        _networkFailures = [NSMutableArray array];
     }
     return self;
 }
@@ -176,6 +185,7 @@ static YTMULyricsSearchInfo *YTMULMInfoAsPlayed(YTMULyricsSearchInfo *info);
         _lastErrorMessage = @"";
         _sourceAvailability = @{};
         _providerBudgetSeconds = 20.0;
+        _networkRetrySeconds = 6.0;
         _probeDelaySeconds = 1.5;
         _providerHealth = [NSMutableDictionary dictionary];
         [[NSNotificationCenter defaultCenter] addObserver:self
@@ -403,6 +413,7 @@ static BOOL YTMULyricsProviderTimesWords(id<YTMULyricsProvider> provider) {
         if ([[YTMUInnerTubeDescriptionFetcher sharedFetcher] removeCacheForVideoId:videoId]) removed++;
         dispatch_async(dispatch_get_main_queue(), ^{
             [self.localizedRepassVideoIds removeObject:videoId];
+            [self.networkRetriedVideoIds removeObject:videoId];
             [[YTMURomanizationService sharedService] clearMemoryCache];
             YTMULyricsLog(@"forgot song videoId=%@ entries=%lu — looking it up again", videoId, (unsigned long)removed);
             // Same video: a refresh would keep the old lyrics on screen while
@@ -1130,6 +1141,32 @@ static BOOL YTMULMResultConfirmedBy(YTMULyricsResult *candidate, YTMULyricsResul
     }
 }
 
+// The network failed rather than the source answering: no connection, a
+// timeout, a connection dropped or switched (Wi-Fi to cellular). Refusals
+// (HTTP 403 / 429, a 200 body saying no) are not this — they pause the
+// source through YTMURefusalBackoff instead.
+static BOOL YTMULMErrorIsTransientNetwork(NSError *error) {
+    for (NSError *e = error; e; e = e.userInfo[NSUnderlyingErrorKey]) {
+        if (![e isKindOfClass:[NSError class]]) break;
+        if (![e.domain isEqualToString:NSURLErrorDomain]) continue;
+        switch (e.code) {
+            case NSURLErrorTimedOut:
+            case NSURLErrorNetworkConnectionLost:
+            case NSURLErrorNotConnectedToInternet:
+            case NSURLErrorCannotConnectToHost:
+            case NSURLErrorCannotFindHost:
+            case NSURLErrorDNSLookupFailed:
+            case NSURLErrorDataNotAllowed:
+            case NSURLErrorInternationalRoamingOff:
+            case NSURLErrorCallIsActive:
+                return YES;
+            default:
+                return NO;
+        }
+    }
+    return NO;
+}
+
 - (void)runProviderPass:(YTMULyricsProviderPass *)pass {
     YTMULyricsSearchInfo *info = pass.info;
     if (pass.generation != self.requestGeneration || ![info.videoId isEqualToString:self.activeVideoId]) return;
@@ -1291,6 +1328,7 @@ static BOOL YTMULMResultConfirmedBy(YTMULyricsResult *candidate, YTMULyricsResul
             settled = YES;
             YTMULyricsLog(@"lyrics source budget exceeded videoId=%@ source=%@ after %.0fs — moving on", info.videoId, [provider providerName], budget);
             [self noteProvider:provider succeeded:NO message:@"timed out"];
+            [pass.networkFailures addObject:provider];
             [pass.errors addObject:[NSString stringWithFormat:@"%@: %@", [provider providerName],
                                     YTMULyricsManagerLocalized(@"LYRICS_PROVIDER_TIMEOUT", @"timed out")]];
             pass.index += 1;
@@ -1313,6 +1351,7 @@ static BOOL YTMULMResultConfirmedBy(YTMULyricsResult *candidate, YTMULyricsResul
             settled = YES;
             NSString *message = error.localizedDescription ?: YTMULyricsManagerLocalized(@"LYRICS_PROVIDER_NO_MATCH", @"no match");
             if (error) [self noteProvider:provider succeeded:NO message:message];
+            if (YTMULMErrorIsTransientNetwork(error)) [pass.networkFailures addObject:provider];
             if (updateAvailability) [self setAvailability:@"miss" forProvider:provider notify:YES];
             [pass.errors addObject:[NSString stringWithFormat:@"%@: %@", [provider providerName], message]];
             YTMULyricsLog(@"lyrics source miss videoId=%@ source=%@ reason=%@", info.videoId, [provider providerName], message);
@@ -1378,6 +1417,7 @@ static BOOL YTMULMResultConfirmedBy(YTMULyricsResult *candidate, YTMULyricsResul
                   (unsigned long)providers.count);
     YTMULyricsSearchInfo *infoCopy = [info copy];
     YTMULyricsProviderPass *rawPass = [[YTMULyricsProviderPass alloc] init];
+    __weak YTMULyricsProviderPass *weakRawPass = rawPass;
     rawPass.providers = providers;
     rawPass.info = infoCopy;
     rawPass.generation = generation;
@@ -1393,6 +1433,7 @@ static BOOL YTMULMResultConfirmedBy(YTMULyricsResult *candidate, YTMULyricsResul
             YTMULyricsLog(@"lyrics lookup exhausted videoId=%@ errors=%@ health=%@", infoCopy.videoId, self.lastErrorMessage, [self providerHealthSummary]);
             [self notify];
             [self scheduleProbeOfRemainingProvidersForInfo:infoCopy generation:generation];
+            [self scheduleNetworkRetryForInfo:infoCopy providers:weakRawPass.networkFailures generation:generation];
         }
 
         // Quality gate: if raw is already a confident synced+exact match,
@@ -1405,6 +1446,55 @@ static BOOL YTMULMResultConfirmedBy(YTMULyricsResult *candidate, YTMULyricsResul
                                  generation:generation];
     };
     [self runProviderPass:rawPass];
+}
+
+#pragma mark - Network retry
+
+// A lookup that found nothing while some source failed on the network (not
+// "no match", not a refusal) asks those sources once more a few seconds
+// later, once per video: on a phone a lookup often lands in a Wi-Fi /
+// cellular handover or a dead spot, and without this the song stayed without
+// lyrics until it was played again. Anything else that finds the song in the
+// meantime (the AI re-pass, a second refresh) wins; the retry then does
+// nothing.
+- (void)scheduleNetworkRetryForInfo:(YTMULyricsSearchInfo *)info
+                          providers:(NSArray<id<YTMULyricsProvider>> *)failed
+                         generation:(NSUInteger)generation {
+    if (!failed.count || !info.videoId.length || self.networkRetrySeconds <= 0) return;
+    if ([self.networkRetriedVideoIds containsObject:info.videoId]) return;
+    NSMutableArray<id<YTMULyricsProvider>> *sources = [NSMutableArray array];
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (id<YTMULyricsProvider> provider in failed) {
+        if ([sources containsObject:provider]) continue;
+        [sources addObject:provider];
+        [names addObject:[provider providerName] ?: @"?"];
+    }
+    YTMULyricsLog(@"lyrics network retry in %.0fs videoId=%@ sources=%@", self.networkRetrySeconds, info.videoId,
+                  [names componentsJoinedByString:@","]);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(self.networkRetrySeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (generation != self.requestGeneration || ![info.videoId isEqualToString:self.activeVideoId]) return;
+        if (self.currentResult.hasText) return;
+        if ([self.networkRetriedVideoIds containsObject:info.videoId]) return;
+        if (!self.networkRetriedVideoIds || self.networkRetriedVideoIds.count > 500) self.networkRetriedVideoIds = [NSMutableSet set];
+        [self.networkRetriedVideoIds addObject:info.videoId];
+        YTMULyricsProviderPass *pass = [[YTMULyricsProviderPass alloc] init];
+        pass.providers = sources;
+        pass.info = info;
+        pass.generation = generation;
+        pass.errors = [NSMutableArray array];
+        pass.updateAvailability = YES;
+        pass.completion = ^(YTMULyricsResult *result, id<YTMULyricsProvider> provider, NSArray<NSString *> *errors) {
+            if (generation != self.requestGeneration || ![info.videoId isEqualToString:self.activeVideoId]) return;
+            if (self.currentResult.hasText) return;
+            if (!result.hasText) {
+                YTMULyricsLog(@"lyrics network retry found nothing videoId=%@ errors=%@", info.videoId, [errors componentsJoinedByString:@" | "]);
+                return;
+            }
+            YTMULyricsLog(@"lyrics network retry found videoId=%@ source=%@", info.videoId, [provider providerName]);
+            [self finishWithResult:result info:info provider:provider generation:generation];
+        };
+        [self runProviderPass:pass];
+    });
 }
 
 #pragma mark - Borrowed word timings
