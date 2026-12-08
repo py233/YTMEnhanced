@@ -18,6 +18,9 @@
 //   failed_at     : (optional) epoch seconds of a parse/verify failure.
 //                   Such an entry has empty src_lines and is honoured as
 //                   a miss for YTMULDEFailureTTL, then retried.
+//   model         : "<provider>:<model>" that answered (-llmModelIdentity);
+//                   another model's entry is a miss. Older entries have
+//                   none and are served to any model.
 //
 // (An earlier failure blacklist in NSUserDefaults was removed;
 // -clearCache still deletes its legacy key.)
@@ -136,8 +139,17 @@ static NSError *YTMULDEError(NSInteger code, NSString *message) {
 }
 
 - (nullable YTMULyricsDescriptionExtraction *)cachedExtractionForInfo:(YTMULyricsSearchInfo *)info {
+    return [self cachedExtractionForInfo:info model:nil];
+}
+
+- (nullable YTMULyricsDescriptionExtraction *)cachedExtractionForInfo:(YTMULyricsSearchInfo *)info model:(nullable NSString *)model {
     NSDictionary *dict = [self readPlistForVideoId:info.videoId];
     if (!dict) return nil;
+    NSString *cachedModel = [dict[@"model"] isKindOfClass:[NSString class]] ? dict[@"model"] : @"";
+    if (model.length && cachedModel.length && ![cachedModel isEqualToString:model]) {
+        YTMULyricsLog(@"description extract cache ignored videoId=%@: answered by %@, lookup model is now %@", info.videoId, cachedModel, model);
+        return nil;
+    }
     // A remembered parse/verify failure is honoured as a miss until its TTL
     // runs out, then forgotten so the model gets another chance.
     id failedAt = dict[@"failed_at"];
@@ -318,7 +330,8 @@ static NSString *const YTMULDESystemPrompt =
         return;
     }
 
-    YTMULyricsDescriptionExtraction *cached = [self cachedExtractionForInfo:info];
+    NSString *model = YTMULLMModelIdentity(provider);
+    YTMULyricsDescriptionExtraction *cached = [self cachedExtractionForInfo:info model:model];
     if (cached) {
         YTMULyricsLog(@"description extract cache hit videoId=%@ lines=%lu translated=%lu",
                       videoId, (unsigned long)cached.sourceLines.count, (unsigned long)cached.translatedLines.count);
@@ -329,16 +342,18 @@ static NSString *const YTMULDESystemPrompt =
     // In-flight dedup: same videoId can fire multiple refresh passes
     // (initial raw, then a normalize re-pass, plus YT metadata flickering)
     // — we want exactly one AI call per song.
-    if (![self.inflight beginOrJoinKey:videoId completion:completion]) {
+    NSString *inflightKey = [NSString stringWithFormat:@"%@|%@", videoId, model];
+    if (![self.inflight beginOrJoinKey:inflightKey completion:completion]) {
         YTMULyricsLog(@"description extract joined in-flight videoId=%@", videoId);
         return;
     }
 
     NSString *systemPrompt = YTMULDESystemPrompt;
     NSString *userPrompt = [self userPromptForInfo:info];
-    YTMULyricsLog(@"description extract start videoId=%@ provider=%@ descLen=%lu",
+    YTMULyricsLog(@"description extract start videoId=%@ provider=%@ model=%@ descLen=%lu",
                   videoId,
                   providerName ?: @"<unknown>",
+                  model.length ? model : @"<unknown>",
                   (unsigned long)info.shortDescription.length);
 
     NSString *originalDescription = info.shortDescription ?: @"";
@@ -352,7 +367,7 @@ static NSString *const YTMULDESystemPrompt =
                             completion:^(NSString * _Nullable text, NSError * _Nullable error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             void (^fanout)(YTMULyricsDescriptionExtraction *, NSError *) = ^(YTMULyricsDescriptionExtraction *result, NSError *err) {
-                for (YTMULyricsDescriptionExtractorCompletion cb in [weakSelf.inflight takeCompletionsForKey:videoId]) cb(result, err);
+                for (YTMULyricsDescriptionExtractorCompletion cb in [weakSelf.inflight takeCompletionsForKey:inflightKey]) cb(result, err);
             };
 
             if (error) {
@@ -380,6 +395,7 @@ static NSString *const YTMULDESystemPrompt =
                     @"failed_at":  @([[NSDate date] timeIntervalSince1970]),
                     @"raw_t":      originalTitle,
                     @"raw_a":      originalArtist,
+                    @"model":      model,
                 } forVideoId:videoId];
                 fanout(nil, YTMULDEError(3, @"could not parse or verify extract response"));
                 return;
@@ -396,6 +412,7 @@ static NSString *const YTMULDESystemPrompt =
                 @"raw_t":      originalTitle,
                 @"raw_a":      originalArtist,
                 @"ts":         @([[NSDate date] timeIntervalSince1970]),
+                @"model":      model,
             };
             [weakSelf writePlist:plist forVideoId:videoId];
             YTMULyricsLog(@"description extract success videoId=%@ lines=%lu translated=%lu lang=%@ tr_lang=%@ conf=%.2f",
@@ -408,6 +425,10 @@ static NSString *const YTMULDESystemPrompt =
             fanout(result, nil);
         });
     }];
+}
+
+- (BOOL)removeCacheForVideoId:(NSString *)videoId {
+    return [self.store removeKey:videoId];
 }
 
 - (void)clearCache {

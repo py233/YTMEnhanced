@@ -183,6 +183,9 @@ NSDictionary<NSString *, id> *YTMUSettingsBuiltInDefaults(void) {
             @"translationTargetLang": @"auto",
             @"translationBaseUrl": @"https://api.openai.com/v1",
             @"translationOpenCodePlan": @"go",
+            // The LLM the lyrics lookup asks: "sameAsTranslation" or a
+            // provider name (see -[YTMUTranslator lyricsLookupLLMProvider]).
+            @"lyricsLookupProvider": @"sameAsTranslation",
             @"translationDebugLogs": @NO,
         };
     });

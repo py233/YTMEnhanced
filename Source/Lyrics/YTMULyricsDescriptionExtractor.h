@@ -36,8 +36,14 @@ typedef void(^YTMULyricsDescriptionExtractorCompletion)(YTMULyricsDescriptionExt
 
 // Cache lookup without firing an AI call. Returns nil if not cached.
 - (nullable YTMULyricsDescriptionExtraction *)cachedExtractionForInfo:(YTMULyricsSearchInfo *)info;
+// As above, and an entry another model answered (see -llmModelIdentity) is
+// a miss; nil or @"" accepts any model. -extractForInfo: reuses only the
+// asking provider's model's (or an unrecorded model's) answer.
+- (nullable YTMULyricsDescriptionExtraction *)cachedExtractionForInfo:(YTMULyricsSearchInfo *)info model:(nullable NSString *)model;
 
 - (void)clearCache;
+// Forgets one video's answer; YES when there was one.
+- (BOOL)removeCacheForVideoId:(NSString *)videoId;
 
 @end
 

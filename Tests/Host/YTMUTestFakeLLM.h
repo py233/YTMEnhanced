@@ -6,6 +6,7 @@
 // `providers` map under a name, then select it via `translationProvider`.
 @interface YTMUTestFakeLLM : NSObject <YTMULLMCompletionProvider, YTMUTranslationProvider>
 @property (nonatomic, copy) NSString *name;                    // providerName, default "fake"
+@property (nonatomic, copy) NSString *modelIdentity;           // -llmModelIdentity, default "" (none recorded)
 @property (nonatomic, copy) NSString *responseText;            // completion text
 @property (nonatomic, strong) NSError *responseError;          // if set, returned instead
 @property (nonatomic, copy) NSArray<NSString *> *translatedLines; // translateRequest: result

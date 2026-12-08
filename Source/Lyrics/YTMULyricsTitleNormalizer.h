@@ -35,8 +35,17 @@ typedef void (^YTMULyricsTitleNormalizerCompletion)(YTMULyricsTitleNormalization
 - (nullable YTMULyricsTitleNormalization *)cachedNormalizationForInfo:(YTMULyricsSearchInfo *)info
                                               requireRawMetadataMatch:(BOOL)requireRawMetadataMatch;
 
+// As above, and an entry another model answered (see -llmModelIdentity) is
+// a miss. nil or @"" accepts any model; entries written before models were
+// recorded are served to any model.
+- (nullable YTMULyricsTitleNormalization *)cachedNormalizationForInfo:(YTMULyricsSearchInfo *)info
+                                              requireRawMetadataMatch:(BOOL)requireRawMetadataMatch
+                                                                model:(nullable NSString *)model;
+
 // Hits the LLM and persists the result on success. provider must conform to
 // YTMULLMCompletionProvider; providerName is used purely for logging. The
+// provider's -llmModelIdentity is stored with the answer, and only that
+// model's (or an unrecorded model's) cached answer is reused. The
 // completion runs on the main queue. On any failure (network, HTTP, parse)
 // the error is non-nil and result is nil — the caller should fall back to
 // raw title/artist.
@@ -56,6 +65,9 @@ typedef void (^YTMULyricsTitleNormalizerCompletion)(YTMULyricsTitleNormalization
 // Wipe the persisted normalizations. Hooked into the existing "Clear
 // lyrics and translation cache" button.
 - (void)clearCache;
+
+// Forgets one video's answer; YES when there was one.
+- (BOOL)removeCacheForVideoId:(NSString *)videoId;
 
 @end
 

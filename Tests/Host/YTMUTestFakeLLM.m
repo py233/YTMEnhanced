@@ -10,6 +10,7 @@
 - (instancetype)init { self = [super init]; _name = @"fake"; return self; }
 - (NSString *)providerName { return self.name; }
 - (NSString *)modelIdentifier { return @"fake-model"; }
+- (NSString *)llmModelIdentity { return self.modelIdentity ?: @""; }
 
 - (void)completeWithSystemPrompt:(NSString *)systemPrompt
                       userPrompt:(NSString *)userPrompt

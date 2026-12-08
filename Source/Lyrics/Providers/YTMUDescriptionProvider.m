@@ -17,17 +17,17 @@
         return;
     }
 
-    id<YTMULLMCompletionProvider> llm = [[YTMUTranslator sharedTranslator] currentLLMCompletionProvider];
+    id<YTMULLMCompletionProvider> llm = [[YTMUTranslator sharedTranslator] lyricsLookupLLMProvider];
     if (!llm) {
-        // No LLM configured — silently miss. The user either has Google
-        // Translate selected (no chat completion) or hasn't set up a key.
+        // No LLM configured — silently miss. The lookup follows Google
+        // Translate (no chat completion) or its provider has no key.
         completion(nil, [NSError errorWithDomain:@"YTMUDescription"
                                             code:2
                                         userInfo:@{NSLocalizedDescriptionKey: YTMULocalized(@"LYRICS_ERROR_NO_LLM", @"no LLM provider configured")}]);
         return;
     }
 
-    NSString *providerName = [[YTMUTranslator sharedTranslator] currentProviderName];
+    NSString *providerName = [[YTMUTranslator sharedTranslator] lyricsLookupProviderName];
     [[YTMULyricsDescriptionExtractor sharedExtractor]
         extractForInfo:info
               provider:llm

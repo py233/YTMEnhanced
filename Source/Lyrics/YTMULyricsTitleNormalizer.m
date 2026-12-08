@@ -16,6 +16,9 @@
 //   confidence : double
 //   raw_t      : raw input title (sanity-check on read)
 //   raw_a      : raw input artist
+//   model      : "<provider>:<model>" that answered (-llmModelIdentity);
+//                another model's entry is a miss. Older entries have none
+//                and are served to any model.
 //
 // Failures are not persisted: a parse failure is retried on the next
 // refresh. (An earlier failure blacklist in NSUserDefaults was removed;
@@ -120,8 +123,19 @@ static NSString *YTMULNTrimmed(id value) {
 
 - (nullable YTMULyricsTitleNormalization *)cachedNormalizationForInfo:(YTMULyricsSearchInfo *)info
                                               requireRawMetadataMatch:(BOOL)requireRawMetadataMatch {
+    return [self cachedNormalizationForInfo:info requireRawMetadataMatch:requireRawMetadataMatch model:nil];
+}
+
+- (nullable YTMULyricsTitleNormalization *)cachedNormalizationForInfo:(YTMULyricsSearchInfo *)info
+                                              requireRawMetadataMatch:(BOOL)requireRawMetadataMatch
+                                                                model:(nullable NSString *)model {
     NSDictionary *dict = [self readPlistForVideoId:info.videoId];
     if (!dict) return nil;
+    NSString *cachedModel = YTMULNTrimmed(dict[@"model"]);
+    if (model.length && cachedModel.length && ![cachedModel isEqualToString:model]) {
+        YTMULyricsLog(@"normalize cache ignored videoId=%@: answered by %@, lookup model is now %@", info.videoId, cachedModel, model);
+        return nil;
+    }
     if (requireRawMetadataMatch) {
         // raw_t / raw_a are what the LLM was asked about. Entries written by
         // older builds carry them too, so a mismatch is a real one.
@@ -244,7 +258,8 @@ static NSString *const YTMULNSystemPrompt =
         return;
     }
 
-    YTMULyricsTitleNormalization *cached = [self cachedNormalizationForInfo:info requireRawMetadataMatch:requireRawMetadataMatch];
+    NSString *model = YTMULLMModelIdentity(provider);
+    YTMULyricsTitleNormalization *cached = [self cachedNormalizationForInfo:info requireRawMetadataMatch:requireRawMetadataMatch model:model];
     if (cached) {
         YTMULyricsLog(@"normalize cache hit videoId=%@ titles=%lu artists=%lu",
                       videoId, (unsigned long)cached.titleCandidates.count, (unsigned long)cached.artistCandidates.count);
@@ -258,15 +273,16 @@ static NSString *const YTMULNSystemPrompt =
     // for ~2s after a song change (we get the previous song's title with
     // the new videoId, then the correct title), and without this we'd
     // burn 2-3 AI calls per song change.
-    if (![self.inflight beginOrJoinKey:videoId completion:completion]) {
+    NSString *inflightKey = [NSString stringWithFormat:@"%@|%@", videoId, model];
+    if (![self.inflight beginOrJoinKey:inflightKey completion:completion]) {
         YTMULyricsLog(@"normalize joined in-flight videoId=%@", videoId);
         return;
     }
 
     NSString *systemPrompt = YTMULNSystemPrompt;
     NSString *userPrompt = [self userPromptForInfo:info];
-    YTMULyricsLog(@"normalize start videoId=%@ provider=%@ rawTitle=%@ rawArtist=%@",
-                  videoId, providerName ?: @"<unknown>", info.title, info.artist);
+    YTMULyricsLog(@"normalize start videoId=%@ provider=%@ model=%@ rawTitle=%@ rawArtist=%@",
+                  videoId, providerName ?: @"<unknown>", model.length ? model : @"<unknown>", info.title, info.artist);
 
     __weak typeof(self) weakSelf = self;
     [provider completeWithSystemPrompt:systemPrompt
@@ -276,7 +292,7 @@ static NSString *const YTMULNSystemPrompt =
         dispatch_async(dispatch_get_main_queue(), ^{
             // Fan out the result to every queued caller.
             void (^fanout)(YTMULyricsTitleNormalization *, NSError *) = ^(YTMULyricsTitleNormalization *result, NSError *err) {
-                for (YTMULyricsTitleNormalizerCompletion cb in [weakSelf.inflight takeCompletionsForKey:videoId]) cb(result, err);
+                for (YTMULyricsTitleNormalizerCompletion cb in [weakSelf.inflight takeCompletionsForKey:inflightKey]) cb(result, err);
             };
 
             if (error) {
@@ -305,6 +321,7 @@ static NSString *const YTMULNSystemPrompt =
                 @"confidence":  @(result.confidence),
                 @"raw_t":       info.title ?: @"",
                 @"raw_a":       info.artist ?: @"",
+                @"model":       model,
             };
             [weakSelf writePlist:plist forVideoId:videoId];
             YTMULyricsLog(@"normalize success videoId=%@ titles=%lu artists=%lu lang=%@ conf=%.2f primary=\"%@\" / \"%@\"",
@@ -318,6 +335,10 @@ static NSString *const YTMULNSystemPrompt =
             fanout(result, nil);
         });
     }];
+}
+
+- (BOOL)removeCacheForVideoId:(NSString *)videoId {
+    return [self.store removeKey:videoId];
 }
 
 - (void)clearCache {
