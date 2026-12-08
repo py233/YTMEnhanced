@@ -56,8 +56,8 @@ extern NSString *const kYTMUPlaybackUserInfoIsPlaying;
 @property (nonatomic, copy, nullable) NSString *cleanedArtist;
 @property (nonatomic, copy, nullable) NSString *cleanedAlbum;
 
-// Tier 2 output (last.fm track.getCorrection + LLM result, whichever
-// the resolver picked as the best canonical). Populated async; may
+// Tier 2 / 3 output (ListenBrainz's canonical names, else the LLM's
+// title). Populated async; may
 // remain nil if no canonical was found / network was down.
 @property (nonatomic, copy, nullable) NSString *correctedTrack;
 @property (nonatomic, copy, nullable) NSString *correctedArtist;

@@ -1,8 +1,7 @@
 // Characterization tests for the areas the audit found untested: the LRC
-// parser, title similarity, NetEase cookie capture, the lyrics cache
-// archive, last.fm signing, the ListenBrainz body, the scrobble title
-// cleaner and resolver rules, Google Translate's line splitting, and the
-// LLM providers' base-URL handling. They pin today's behaviour so a later
+// parser, title similarity, the lyrics cache archive, last.fm signing, the
+// ListenBrainz body, the scrobble title cleaner rules, Google Translate's
+// line splitting, and the LLM providers' base-URL handling. They pin today's behaviour so a later
 // refactor cannot drift silently.
 #import "YTMUTestKit.h"
 #import "YTMUTestSettings.h"
@@ -11,28 +10,17 @@
 #import "Lyrics/YTMULRCParser.h"
 #import "Lyrics/YTMULyricsTypes.h"
 #import "Lyrics/YTMULyricsCache.h"
-#import "Lyrics/Providers/YTMUNetEaseProvider.h"
 #import "Scrobbling/Providers/YTMULastFMScrobbler.h"
 #import "Scrobbling/Providers/YTMUListenBrainzScrobbler.h"
 #import "Scrobbling/YTMUScrobbleTitleCleaner.h"
-#import "Scrobbling/YTMUScrobbleResolver.h"
 #import "Scrobbling/YTMUScrobbleTypes.h"
 #import "Translation/Providers/YTMUGoogleTranslateProvider.h"
 #import "Translation/Providers/YTMUOpenAIProvider.h"
 #import "Translation/Providers/YTMUAnthropicProvider.h"
 #import "Translation/YTMUTranslationTypes.h"
 
-@interface YTMUNetEaseProvider (YTMUCharTesting)
-- (void)captureCookiesFromResponse:(NSHTTPURLResponse *)response;
-- (NSString *)cookieHeader;
-@end
 @interface YTMUListenBrainzScrobbler (YTMUCharTesting)
 - (NSDictionary *)bodyForListens:(NSArray<YTMUListen *> *)listens listenType:(NSString *)listenType includeTimestamp:(BOOL)includeTimestamp;
-@end
-@interface YTMUScrobbleResolver (YTMUCharTesting)
-- (BOOL)artist:(NSString *)resultArtist matchesInput:(NSString *)inputArtist;
-- (BOOL)track:(NSString *)resultTrack matchesInput:(NSString *)inputTrack;
-- (NSString *)normalizeTrackForCompare:(NSString *)s;
 @end
 @interface YTMUGoogleTranslateProvider (YTMUCharTesting)
 - (NSArray<NSString *> *)splitByMarkers:(NSString *)text expected:(NSUInteger)expected;
@@ -124,16 +112,9 @@ YTMU_TEST(TitleCleaner_stripsPlatformNoise_keepsVersionMarkers_dropsArtistSuffix
     YTMU_ASSERT(meta.track != nil && meta.artist != nil && meta.album != nil, "nil inputs yield empty strings, never nil");
 }
 
-YTMU_TEST(ScrobbleResolver_artistAndTrackMatchRules) {
-    YTMUScrobbleResolver *resolver = [YTMUScrobbleResolver sharedResolver];
+YTMU_TEST(ScrobbleCleaner_artistCompareFolding) {
     YTMU_ASSERT_EQ_STR(YTMUScrobbleNormalizeArtistForCompare(@" 初音ミク × 鏡音リン "), @"初音ミク&鏡音リン");
     YTMU_ASSERT_EQ_STR(YTMUScrobbleNormalizeArtistForCompare(@"IA, ONE"), @"ia&one");
-    YTMU_ASSERT([resolver artist:@"HIKARIBA" matchesInput:@"hikariba"], "case-insensitive equality");
-    YTMU_ASSERT([resolver artist:@"Keoru feat. IA" matchesInput:@"Keoru"], "containment with ≥3 chars");
-    YTMU_ASSERT(![resolver artist:@"IA" matchesInput:@"Diana"], "two-letter names never match by containment");
-    YTMU_ASSERT_EQ_STR([resolver normalizeTrackForCompare:@"Fable (feat. IA)!"], @"fable");
-    YTMU_ASSERT([resolver track:@"駅前の古い時計台" matchesInput:@"駅前の古い時計台 !"], "punctuation-insensitive track equality");
-    YTMU_ASSERT(![resolver track:@"まあいいか" matchesInput:@"溶けない氷点"], "different songs by the same artist do not match");
 }
 
 YTMU_TEST(GoogleTranslate_markerSplit_toleratesSpacing_andBreakFallback) {

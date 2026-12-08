@@ -36,60 +36,12 @@ NS_ASSUME_NONNULL_BEGIN
                                  artist:(nullable NSString *)artist
                                   album:(nullable NSString *)album;
 
-// Generate a romaji-preferring alternate candidate. last.fm's canonical
-// entry for a Vocaloid/JP track is sometimes the ROMAJI form (e.g.
-// kuro_aMe's "Nagare Machi Kouro (feat. Nurse Robot_Type T)" has
-// 350 listeners while the CJK form has none), and sometimes the CJK
-// form (e.g. RiRu's "駅前の古い時計台" has 355 listeners while romaji
-// has 3). Without trying both, we'd lose half the canonical matches.
-//
-// Returns nil if the input track doesn't have a "CJK - Romaji" split
-// (so no alternate variant is meaningful). The returned meta has its
-// .track set to the romaji side; .artist / .album are still the
-// rule-cleaned versions of the inputs (no romaji preference for
-// artist field — artist canonicalization is artist-search's job).
-+ (nullable YTMUScrobbleCleanedMeta *)romajiVariantForTrack:(nullable NSString *)track
-                                                     artist:(nullable NSString *)artist
-                                                      album:(nullable NSString *)album;
-
-// Generate slash-split alternate candidates. When the track title has
-// "X / Y" structure and the Tier 1 cleaner didn't recognize Y as an
-// artist name or known voicebank, we don't strip it — leaving the
-// full "X / Y" form. But last.fm often has BOTH "X / Y" and a cleaner
-// "X" entry, with very different listener counts. Example: nonri's
-// "始発 / 鳴花ヒメ" = 23 listeners, while "始発" alone = 43 listeners
-// (43 > 23 because 鳴花ヒメ is a CeVIO voicebank not in our list, so
-// uploaders splitting the same song differently caused the fragmented
-// entries).
-//
-// Returns nil if the input has no slash. Otherwise returns the LEFT
-// (or RIGHT) side as a track candidate. Caller search-tries each and
-// picks whichever variant has the highest listener count.
-+ (nullable YTMUScrobbleCleanedMeta *)slashLeftVariantForTrack:(nullable NSString *)track
-                                                        artist:(nullable NSString *)artist
-                                                         album:(nullable NSString *)album;
-
-+ (nullable YTMUScrobbleCleanedMeta *)slashRightVariantForTrack:(nullable NSString *)track
-                                                         artist:(nullable NSString *)artist
-                                                          album:(nullable NSString *)album;
-
-// Generate sub-artist candidates for collaboration credits. YT Music's
-// artist field often joins multiple artists ("roki & 初音ミク",
-// "TOKAMERIC & Kanenoshin", "Aiobahn × 槙野ゆい"). last.fm's canonical
-// entry, however, is frequently filed under JUST ONE of them (e.g.
-// "Roki" alone owns "一度でいいから手を振って" — 81 listeners, while
-// the joint artist orphans to 0). Returns an ordered array starting
-// with the FULL input followed by each sub-artist split on common
-// separators (& × ・ 、 , and " feat./ft./featuring/x " variants).
-// Returns just [@""] (or empty) if input is empty.
-+ (NSArray<NSString *> *)subArtistsForArtist:(nullable NSString *)artist;
-
 @end
 
 
 // Artist name folded for "is this the same artist" comparisons: lowercase,
-// separator variants (× ・ · 、 ,) mapped to "&", whitespace removed. Shared
-// by the cleaner's slash-suffix logic and the resolver's match rules.
+// separator variants (× ・ · 、 ,) mapped to "&", whitespace removed. Used
+// by the cleaner's slash-suffix logic.
 NSString *YTMUScrobbleNormalizeArtistForCompare(NSString *_Nullable artist);
 
 NS_ASSUME_NONNULL_END

@@ -6,24 +6,6 @@ static NSString *const kLastFMBaseURL = @"https://ws.audioscrobbler.com/2.0/";
 // last.fm batch limit per scrobble call.
 static const NSUInteger kLastFMBatchMax = 50;
 
-@implementation YTMULastFMSearchResult
-
-- (instancetype)initWithTrack:(NSString *)track
-                       artist:(NSString *)artist
-                         mbid:(NSString *)mbid
-                    listeners:(NSInteger)listeners {
-    self = [super init];
-    if (self) {
-        _track = [track copy];
-        _artist = [artist copy];
-        _mbid = [mbid copy];
-        _listeners = listeners;
-    }
-    return self;
-}
-
-@end
-
 #pragma mark - Helpers
 
 static NSString *YTMULastFMMD5(NSString *input) {
@@ -178,93 +160,6 @@ static NSError *YTMULastFMError(NSInteger code, NSString *message) {
 - (void)signOut {
     YTMUScrobbleSetDefaults(@"lastfm_sessionKey", nil);
     YTMUScrobbleSetDefaults(@"lastfm_username", nil);
-}
-
-#pragma mark - Search
-
-- (void)searchTrack:(NSString *)track
-             artist:(NSString *)artist
-              limit:(NSUInteger)limit
-         completion:(void (^)(NSArray<YTMULastFMSearchResult *> *_Nullable, NSError *_Nullable))completion {
-    NSString *apiKey = self.apiKey;
-    if (!apiKey.length) {
-        completion(nil, YTMULastFMError(1010, @"API key missing — search skipped"));
-        return;
-    }
-    if (!track.length) {
-        completion(nil, YTMULastFMError(1011, @"track required"));
-        return;
-    }
-    NSUInteger effectiveLimit = limit == 0 ? 5 : MIN(limit, (NSUInteger)10);
-    // track.search supports filtering by artist; we pass it when we
-    // have one to improve recall on common track titles.
-    // https://www.last.fm/api/show/track.search
-    NSMutableString *url = [NSMutableString stringWithFormat:
-                            @"%@?method=track.search&api_key=%@&format=json&limit=%lu&track=%@",
-                            kLastFMBaseURL,
-                            YTMULastFMURLEncode(apiKey),
-                            (unsigned long)effectiveLimit,
-                            YTMULastFMURLEncode(track)];
-    if (artist.length) {
-        [url appendFormat:@"&artist=%@", YTMULastFMURLEncode(artist)];
-    }
-    [self performJSONRequest:[NSURL URLWithString:url]
-                      method:@"GET"
-                        body:nil
-                  completion:^(NSDictionary *json, NSError *error) {
-        if (error) {
-            completion(nil, error);
-            return;
-        }
-        // Response shape:
-        //   { "results": { "trackmatches": { "track": [...] } } }
-        // BUT "track" can be:
-        //   - an array (multiple matches)
-        //   - a single dict (one match)
-        //   - missing / empty string (no matches)
-        id results = json[@"results"];
-        if (![results isKindOfClass:[NSDictionary class]]) {
-            completion(@[], nil);
-            return;
-        }
-        id matches = ((NSDictionary *)results)[@"trackmatches"];
-        if (![matches isKindOfClass:[NSDictionary class]]) {
-            completion(@[], nil);
-            return;
-        }
-        id tracksRaw = ((NSDictionary *)matches)[@"track"];
-        NSArray *tracks = nil;
-        if ([tracksRaw isKindOfClass:[NSArray class]]) {
-            tracks = tracksRaw;
-        } else if ([tracksRaw isKindOfClass:[NSDictionary class]]) {
-            tracks = @[tracksRaw];
-        } else {
-            completion(@[], nil);
-            return;
-        }
-        NSMutableArray<YTMULastFMSearchResult *> *parsed = [NSMutableArray array];
-        for (id t in tracks) {
-            if (![t isKindOfClass:[NSDictionary class]]) continue;
-            NSString *name = [t[@"name"] isKindOfClass:[NSString class]] ? t[@"name"] : nil;
-            NSString *resultArtist = [t[@"artist"] isKindOfClass:[NSString class]] ? t[@"artist"] : nil;
-            NSString *mbid = [t[@"mbid"] isKindOfClass:[NSString class]] ? t[@"mbid"] : nil;
-            if (mbid.length == 0) mbid = nil;
-            // `listeners` arrives as a string like "350"; coerce.
-            NSInteger listeners = 0;
-            id listenersRaw = t[@"listeners"];
-            if ([listenersRaw isKindOfClass:[NSString class]]) {
-                listeners = [(NSString *)listenersRaw integerValue];
-            } else if ([listenersRaw isKindOfClass:[NSNumber class]]) {
-                listeners = [(NSNumber *)listenersRaw integerValue];
-            }
-            if (!name.length || !resultArtist.length) continue;
-            [parsed addObject:[[YTMULastFMSearchResult alloc] initWithTrack:name
-                                                                     artist:resultArtist
-                                                                       mbid:mbid
-                                                                  listeners:listeners]];
-        }
-        completion(parsed, nil);
-    }];
 }
 
 #pragma mark - Submission
