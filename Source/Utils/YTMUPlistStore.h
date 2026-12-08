@@ -22,6 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 // store's schema version.
 - (void)writePlist:(NSDictionary *)plist forKey:(NSString *)key;
 - (void)removeAll;
+// Removes one key's plist after any pending write; YES when there was one.
+- (BOOL)removeKey:(NSString *)key;
 
 @end
 

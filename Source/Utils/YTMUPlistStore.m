@@ -49,6 +49,16 @@
     });
 }
 
+- (BOOL)removeKey:(NSString *)key {
+    if (!key.length) return NO;
+    NSString *path = [self pathForKey:key];
+    __block BOOL removed = NO;
+    dispatch_sync(self.ioQueue, ^{
+        removed = [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+    });
+    return removed;
+}
+
 - (void)removeAll {
     NSString *directory = self.directory;
     dispatch_async(self.ioQueue, ^{

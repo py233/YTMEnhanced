@@ -13,6 +13,11 @@ NS_ASSUME_NONNULL_BEGIN
 - (nullable YTMULyricsResult *)resultForKey:(NSString *)key;
 - (void)storeResult:(YTMULyricsResult *)result forKey:(NSString *)key;
 - (NSUInteger)clearAll;
+// Drops every entry stored for `videoId` (whatever title it was looked up
+// under) plus `keys` — the keys for the song as it plays now, which also
+// reach entries written before stores were indexed. Returns how many
+// entries were on disk.
+- (NSUInteger)removeEntriesForVideoId:(NSString *)videoId keys:(NSArray<NSString *> *)keys;
 @end
 
 NS_ASSUME_NONNULL_END
