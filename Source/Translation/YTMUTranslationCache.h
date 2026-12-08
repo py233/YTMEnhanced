@@ -42,6 +42,10 @@ extern const NSTimeInterval YTMUTranslationFailureTTL;
 - (nullable YTMUTranslationCacheEntry *)entryForKey:(NSString *)key;
 - (void)storeEntry:(YTMUTranslationCacheEntry *)entry;
 - (NSUInteger)clearAll;
+// One song's translations (every language, provider and model).
+- (NSUInteger)removeEntriesForVideoId:(NSString *)videoId;
+// Only the remembered failures, so those songs are asked again at once.
+- (NSUInteger)removeRememberedFailures;
 
 @end
 

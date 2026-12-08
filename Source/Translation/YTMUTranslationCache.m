@@ -201,6 +201,39 @@ const NSTimeInterval YTMUTranslationFailureTTL = 24 * 60 * 60;
     });
 }
 
+// Deletes every stored entry `match` picks (it gets the file's JSON),
+// after any pending write. Entries are named by a hash of their key, so
+// this reads them; a few thousand small files take well under a second.
+- (NSUInteger)removeEntriesMatching:(BOOL (^)(NSDictionary *json))match {
+    [self.memoryCache removeAllObjects];
+    __block NSUInteger count = 0;
+    dispatch_sync(self.ioQueue, ^{
+        NSString *dir = [self cacheDirectory];
+        for (NSString *file in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil]) {
+            if (![file.pathExtension isEqualToString:@"json"]) continue;
+            NSString *path = [dir stringByAppendingPathComponent:file];
+            NSData *data = [NSData dataWithContentsOfFile:path];
+            id json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+            if (![json isKindOfClass:[NSDictionary class]] || !match(json)) continue;
+            if ([[NSFileManager defaultManager] removeItemAtPath:path error:nil]) count++;
+        }
+    });
+    return count;
+}
+
+- (NSUInteger)removeEntriesForVideoId:(NSString *)videoId {
+    if (!videoId.length) return 0;
+    return [self removeEntriesMatching:^BOOL(NSDictionary *json) {
+        return [json[@"videoId"] isKindOfClass:[NSString class]] && [json[@"videoId"] isEqualToString:videoId];
+    }];
+}
+
+- (NSUInteger)removeRememberedFailures {
+    return [self removeEntriesMatching:^BOOL(NSDictionary *json) {
+        return [json[@"failedAt"] isKindOfClass:[NSNumber class]] && [json[@"failedAt"] doubleValue] > 0;
+    }];
+}
+
 - (NSUInteger)clearAll {
     [self.memoryCache removeAllObjects];
 

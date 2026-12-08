@@ -392,6 +392,21 @@ typedef void (^YTMUOpenAITextCompletion)(NSString *_Nullable text, NSError *_Nul
 
 #pragma mark - YTMULLMCompletionProvider
 
+- (NSString *)llmModelIdentity {
+    return [NSString stringWithFormat:@"%@:%@", [self providerName], [self modelIdentifier]];
+}
+
+- (void)completeWithSystemPrompt:(NSString *)systemPrompt
+                      userPrompt:(NSString *)userPrompt
+                  expectJSONMode:(BOOL)expectJSONMode
+                           model:(NSString *)model
+                      completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion {
+    YTMULLMEndpoint *endpoint = [self settingsEndpointForPurpose:YTMUOpenCodePurposeForSystemPrompt(systemPrompt)];
+    if (model.length) endpoint.model = model;
+    [self completeWithSystemPrompt:systemPrompt userPrompt:userPrompt expectJSONMode:expectJSONMode
+                          endpoint:endpoint completion:completion];
+}
+
 - (void)completeWithSystemPrompt:(NSString *)systemPrompt
                       userPrompt:(NSString *)userPrompt
                   expectJSONMode:(BOOL)expectJSONMode

@@ -23,6 +23,7 @@
     copy.openAIAPI = self.openAIAPI;
     copy.reasoningEffort = self.reasoningEffort;
     copy.disableThinking = self.disableThinking;
+    copy.quickestAnswer = self.quickestAnswer;
     copy.jsonModeUnsupported = self.jsonModeUnsupported;
     copy.omitTemperature = self.omitTemperature;
     copy.extraOutputTokens = self.extraOutputTokens;
@@ -44,6 +45,7 @@
     YTMULLMEndpoint *copy = [self copy];
     copy.reasoningEffort = nil;
     copy.disableThinking = NO;
+    copy.quickestAnswer = NO;
     copy.extraOutputTokens = 0;
     return copy;
 }

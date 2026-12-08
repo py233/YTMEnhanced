@@ -442,8 +442,15 @@ static NSMutableSet<NSString *> *YTMUOpenCodePlainModels(void) {
 
 - (void)resolveRouteForPurpose:(NSString *)purpose
                     completion:(void (^)(YTMUOpenCodeRoute *_Nullable route, NSError *_Nullable error))completion {
+    [self resolveRouteForPurpose:purpose model:nil completion:completion];
+}
+
+// `model` replaces the configured one (the lyrics lookup model); nil keeps it.
+- (void)resolveRouteForPurpose:(NSString *)purpose
+                         model:(nullable NSString *)modelOverride
+                    completion:(void (^)(YTMUOpenCodeRoute *_Nullable route, NSError *_Nullable error))completion {
     NSString *apiKey = YTMUSettingsString(@"translationApiKey_opencode", @"");
-    NSString *model = [self modelIdentifier];
+    NSString *model = modelOverride.length ? modelOverride : [self modelIdentifier];
     NSString *base = [self planBaseURL];
     YTMULLMEndpoint *endpoint = [[YTMULLMEndpoint alloc] init];
     endpoint.apiKey = apiKey;
@@ -540,12 +547,24 @@ static NSMutableSet<NSString *> *YTMUOpenCodePlainModels(void) {
 
 #pragma mark - YTMULLMCompletionProvider
 
+- (NSString *)llmModelIdentity {
+    return [NSString stringWithFormat:@"%@:%@", [self providerName], [self modelIdentifier]];
+}
+
 - (void)completeWithSystemPrompt:(NSString *)systemPrompt
                       userPrompt:(NSString *)userPrompt
                   expectJSONMode:(BOOL)expectJSONMode
                       completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion {
+    [self completeWithSystemPrompt:systemPrompt userPrompt:userPrompt expectJSONMode:expectJSONMode model:@"" completion:completion];
+}
+
+- (void)completeWithSystemPrompt:(NSString *)systemPrompt
+                      userPrompt:(NSString *)userPrompt
+                  expectJSONMode:(BOOL)expectJSONMode
+                           model:(NSString *)model
+                      completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion {
     NSString *base = [self planBaseURL];
-    [self resolveRouteForPurpose:YTMUOpenCodePurposeForSystemPrompt(systemPrompt) completion:^(YTMUOpenCodeRoute *route, NSError *error) {
+    [self resolveRouteForPurpose:YTMUOpenCodePurposeForSystemPrompt(systemPrompt) model:model completion:^(YTMUOpenCodeRoute *route, NSError *error) {
         if (!route) { completion(nil, error); return; }
         [self completeWithSystemPrompt:systemPrompt userPrompt:userPrompt expectJSONMode:expectJSONMode route:route
                             completion:^(NSString *text, NSError *completeError) {

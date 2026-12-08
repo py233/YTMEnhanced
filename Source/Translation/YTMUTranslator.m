@@ -12,6 +12,49 @@
 @property (nonatomic, strong) NSDictionary<NSString *, id<YTMUTranslationProvider>> *providers;
 @end
 
+NSString *const YTMULyricsLookupSameAsTranslation = @"sameAsTranslation";
+
+BOOL YTMUTranslationProviderHasAPIKey(NSString *provider) {
+    NSArray<NSString *> *keyed = @[YTMUTranslationProviderAnthropic, YTMUTranslationProviderGemini,
+                                   YTMUTranslationProviderOpenAI, YTMUTranslationProviderOpenCode];
+    if (![keyed containsObject:provider ?: @""]) return YES;
+    return YTMUSettingsString([@"translationApiKey_" stringByAppendingString:provider], @"").length > 0;
+}
+
+NSString *YTMULyricsLookupProviderAfterTranslationSwitch(NSString *previous, NSString *next, NSString *lookup) {
+    NSString *current = lookup.length ? lookup : YTMULyricsLookupSameAsTranslation;
+    if (![current isEqualToString:YTMULyricsLookupSameAsTranslation]) return current;
+    if (![next isEqualToString:YTMUTranslationProviderGoogle]) return current;
+    NSArray<NSString *> *llm = @[YTMUTranslationProviderAnthropic, YTMUTranslationProviderGemini,
+                                 YTMUTranslationProviderOpenAI, YTMUTranslationProviderOpenCode];
+    if (![llm containsObject:previous ?: @""] || !YTMUTranslationProviderHasAPIKey(previous)) return current;
+    return previous;
+}
+
+// A provider asked with another model than its translation one: the lyrics
+// lookup model. Only the model changes; the request goes through the
+// provider's own code with its own key, base URL and plan.
+@interface YTMULLMModelBoundProvider : NSObject <YTMULLMCompletionProvider>
+@property (nonatomic, strong) id<YTMULLMCompletionProvider, YTMUTranslationProvider> provider;
+@property (nonatomic, copy) NSString *model;
+@end
+
+@implementation YTMULLMModelBoundProvider
+
+- (NSString *)llmModelIdentity {
+    return [NSString stringWithFormat:@"%@:%@", [self.provider providerName], self.model];
+}
+
+- (void)completeWithSystemPrompt:(NSString *)systemPrompt
+                      userPrompt:(NSString *)userPrompt
+                  expectJSONMode:(BOOL)expectJSONMode
+                      completion:(void (^)(NSString *_Nullable, NSError *_Nullable))completion {
+    [self.provider completeWithSystemPrompt:systemPrompt userPrompt:userPrompt expectJSONMode:expectJSONMode
+                                      model:self.model completion:completion];
+}
+
+@end
+
 static NSError *YTMUTranslatorError(YTMUTranslationErrorCode code, NSString *message) {
     return [NSError errorWithDomain:YTMUTranslationErrorDomain
                                code:code
@@ -72,6 +115,35 @@ static void YTMUCompleteOnMain(void (^block)(void)) {
     // call, and the normalizer treats that as a network failure (silent
     // fallback to raw, no blacklist).
     return (id<YTMULLMCompletionProvider>)provider;
+}
+
+- (NSString *)lyricsLookupProviderName {
+    NSString *name = YTMUSettingsString(@"lyricsLookupProvider", YTMULyricsLookupSameAsTranslation);
+    if (!name.length || [name isEqualToString:YTMULyricsLookupSameAsTranslation]) return [self currentProviderName];
+    return name;
+}
+
+- (NSString *)lyricsLookupModelForProvider:(NSString *)provider {
+    NSString *model = YTMUSettingsString([@"lyricsLookupModel_" stringByAppendingString:provider ?: @""], @"");
+    return [model stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+}
+
+- (id<YTMULLMCompletionProvider>)lyricsLookupLLMProvider {
+    NSString *name = YTMUSettingsString(@"lyricsLookupProvider", YTMULyricsLookupSameAsTranslation);
+    if (!name.length || [name isEqualToString:YTMULyricsLookupSameAsTranslation]) return [self currentLLMCompletionProvider];
+    if ([name isEqualToString:YTMUTranslationProviderGoogle]) return nil;
+    id<YTMUTranslationProvider> provider = self.providers[name];
+    if (![provider conformsToProtocol:@protocol(YTMULLMCompletionProvider)]) return nil;
+    if (!YTMUTranslationProviderHasAPIKey(name)) return nil;
+    NSString *model = [self lyricsLookupModelForProvider:name];
+    if (!model.length || [model isEqualToString:[provider modelIdentifier]] ||
+        ![provider respondsToSelector:@selector(completeWithSystemPrompt:userPrompt:expectJSONMode:model:completion:)]) {
+        return (id<YTMULLMCompletionProvider>)provider;
+    }
+    YTMULLMModelBoundProvider *bound = [[YTMULLMModelBoundProvider alloc] init];
+    bound.provider = (id<YTMULLMCompletionProvider, YTMUTranslationProvider>)provider;
+    bound.model = model;
+    return bound;
 }
 
 - (YTMUTranslationRequest *)requestWithLines:(NSArray<NSString *> *)lines

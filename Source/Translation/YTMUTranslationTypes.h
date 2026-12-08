@@ -64,7 +64,29 @@ NSError *YTMUTranslationHTTPError(NSString *label, NSInteger status, NSData *_Nu
                       userPrompt:(NSString *)userPrompt
                   expectJSONMode:(BOOL)expectJSONMode
                       completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion;
+@optional
+// The model that answers, as "<provider>:<model>". What a model answered is
+// cached under it (title clean-up, description lyrics), so another model
+// asks again instead of reading the first one's answers.
+- (NSString *)llmModelIdentity;
+// The same request answered by `model` instead of the configured one; key,
+// base URL and plan stay the provider's own. The lyrics lookup model
+// (`lyricsLookupModel_<provider>`) goes through here.
+- (void)completeWithSystemPrompt:(NSString *)systemPrompt
+                      userPrompt:(NSString *)userPrompt
+                  expectJSONMode:(BOOL)expectJSONMode
+                           model:(NSString *)model
+                      completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion;
 @end
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+// The provider's -llmModelIdentity, or @"" when it has none.
+NSString *YTMULLMModelIdentity(id<YTMULLMCompletionProvider> _Nullable provider);
+#ifdef __cplusplus
+}
+#endif
 
 @protocol YTMUTranslationProvider <NSObject>
 - (NSString *)providerName;       // matches the YTMUTranslationProvider* constants above

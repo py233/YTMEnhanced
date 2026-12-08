@@ -86,6 +86,49 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSInteger maxTokens, N
     return [accumulated copy];
 }
 
+// What `quickestAnswer` asks for, quickest first. Claude Haiku 5.5 takes
+// thinking off outright; Sonnet 5.5 refuses that with a 400 but takes
+// `between_tools`, which in a one-turn request with no tools means no
+// thinking; Opus 5.5 cannot turn thinking off, only lower its effort;
+// Haiku / Sonnet 4.5 refuse `effort` and take only the plain request. A
+// refused step costs one quick 400 (nothing is generated or billed), and
+// the step each model settles on is remembered for the run.
+typedef NS_ENUM(NSInteger, YTMUAnthropicQuickStep) {
+    YTMUAnthropicQuickStepThinkingOff = 0,
+    YTMUAnthropicQuickStepBetweenTools,
+    YTMUAnthropicQuickStepLowEffort,
+    YTMUAnthropicQuickStepPlain,
+};
+
+static NSMutableDictionary<NSString *, NSNumber *> *YTMUAnthropicQuickSteps(void) {
+    static NSMutableDictionary<NSString *, NSNumber *> *steps;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ steps = [NSMutableDictionary dictionary]; });
+    return steps;
+}
+
+static YTMUAnthropicQuickStep YTMUAnthropicQuickStepForModel(NSString *model) {
+    @synchronized (YTMUAnthropicQuickSteps()) {
+        return (YTMUAnthropicQuickStep)[YTMUAnthropicQuickSteps()[model ?: @""] integerValue];
+    }
+}
+
+static void YTMUAnthropicRememberQuickStep(NSString *model, YTMUAnthropicQuickStep step) {
+    @synchronized (YTMUAnthropicQuickSteps()) {
+        YTMUAnthropicQuickSteps()[model ?: @""] = @(step);
+    }
+}
+
+static NSString *YTMUAnthropicQuickStepName(YTMUAnthropicQuickStep step) {
+    switch (step) {
+        case YTMUAnthropicQuickStepThinkingOff: return @"effort low, thinking off";
+        case YTMUAnthropicQuickStepBetweenTools: return @"effort low, thinking between_tools";
+        case YTMUAnthropicQuickStepLowEffort: return @"effort low";
+        case YTMUAnthropicQuickStepPlain: return @"plain";
+    }
+    return @"plain";
+}
+
 @implementation YTMUAnthropicProvider
 
 - (NSString *)providerName {
@@ -102,6 +145,7 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSInteger maxTokens, N
     endpoint.apiKey = YTMUSettingsString(@"translationApiKey_anthropic", @"");
     endpoint.model = [self modelIdentifier];
     endpoint.label = @"Anthropic API";
+    endpoint.quickestAnswer = YES;
     return endpoint;
 }
 
@@ -119,6 +163,15 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSInteger maxTokens, N
               user:(NSString *)user
           endpoint:(YTMULLMEndpoint *)endpoint
         completion:(void (^)(NSString *_Nullable text, NSError *_Nullable error))completion {
+    YTMUAnthropicQuickStep step = endpoint.quickestAnswer ? YTMUAnthropicQuickStepForModel(endpoint.model) : YTMUAnthropicQuickStepPlain;
+    [self sendSystem:system user:user endpoint:endpoint quickStep:step completion:completion];
+}
+
+- (void)sendSystem:(NSString *)system
+              user:(NSString *)user
+          endpoint:(YTMULLMEndpoint *)endpoint
+         quickStep:(YTMUAnthropicQuickStep)step
+        completion:(void (^)(NSString *_Nullable text, NSError *_Nullable error))completion {
     NSInteger maxTokens = [endpoint outputTokensFor:8192];
     NSMutableDictionary *body = [@{
         @"model": endpoint.model ?: @"",
@@ -128,6 +181,11 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSInteger maxTokens, N
         @"stream": @YES,
     } mutableCopy];
     if (endpoint.disableThinking) body[@"thinking"] = @{@"type": @"disabled"};
+    if (endpoint.quickestAnswer && step != YTMUAnthropicQuickStepPlain) {
+        body[@"output_config"] = @{@"effort": @"low"};
+        if (step == YTMUAnthropicQuickStepThinkingOff) body[@"thinking"] = @{@"type": @"disabled"};
+        else if (step == YTMUAnthropicQuickStepBetweenTools) body[@"thinking"] = @{@"type": @"between_tools"};
+    }
     NSMutableDictionary *headers = [@{
         @"x-api-key": endpoint.apiKey ?: @"",
         @"anthropic-version": @"2023-06-01",
@@ -138,6 +196,14 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSInteger maxTokens, N
     YTMULLMPostJSON(YTMUAnthropicMessagesURL(endpoint.baseURL), headers, body, 120.0, ^(NSData *data, NSInteger status, NSError *error) {
         if (error) {
             completion(nil, error);
+            return;
+        }
+        if (status == 400 && endpoint.quickestAnswer && step != YTMUAnthropicQuickStepPlain) {
+            YTMUAnthropicQuickStep next = step + 1;
+            YTMUTranslationLog(@"%@ model=%@ refused \"%@\" (400); asking with \"%@\"",
+                               label, endpoint.model, YTMUAnthropicQuickStepName(step), YTMUAnthropicQuickStepName(next));
+            YTMUAnthropicRememberQuickStep(endpoint.model, next);
+            [self sendSystem:system user:user endpoint:endpoint quickStep:next completion:completion];
             return;
         }
         if (status < 200 || status >= 300) {
@@ -198,6 +264,21 @@ static NSString *YTMUAnthropicAccumulateSSE(NSData *data, NSInteger maxTokens, N
 }
 
 #pragma mark - YTMULLMCompletionProvider
+
+- (NSString *)llmModelIdentity {
+    return [NSString stringWithFormat:@"%@:%@", [self providerName], [self modelIdentifier]];
+}
+
+- (void)completeWithSystemPrompt:(NSString *)systemPrompt
+                      userPrompt:(NSString *)userPrompt
+                  expectJSONMode:(BOOL)expectJSONMode
+                           model:(NSString *)model
+                      completion:(void(^)(NSString *_Nullable text, NSError *_Nullable error))completion {
+    YTMULLMEndpoint *endpoint = [self settingsEndpoint];
+    if (model.length) endpoint.model = model;
+    [self completeWithSystemPrompt:systemPrompt userPrompt:userPrompt expectJSONMode:expectJSONMode
+                          endpoint:endpoint completion:completion];
+}
 
 - (void)completeWithSystemPrompt:(NSString *)systemPrompt
                       userPrompt:(NSString *)userPrompt

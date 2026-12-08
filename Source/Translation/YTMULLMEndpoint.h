@@ -35,6 +35,11 @@ typedef NS_ENUM(NSInteger, YTMULLMOpenAIAPI) {
 
 // Anthropic Messages only: `thinking: {type: disabled}`.
 @property (nonatomic) BOOL disableThinking;
+// Anthropic Messages only: ask for the model's quickest answer — lowest
+// effort, thinking off — stepping down to what the model accepts. Set on
+// the Anthropic provider's own endpoint; the OpenCode router sets the knobs
+// above instead.
+@property (nonatomic) BOOL quickestAnswer;
 
 // Never ask for JSON mode (`response_format` / `text.format` /
 // `responseMimeType`): the model is known not to support it. The prompts

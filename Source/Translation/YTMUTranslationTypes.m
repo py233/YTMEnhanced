@@ -40,6 +40,11 @@ NSString *YTMUTranslationDefaultModelForProvider(NSString *providerName) {
 @implementation YTMUTranslationRequest
 @end
 
+NSString *YTMULLMModelIdentity(id<YTMULLMCompletionProvider> provider) {
+    if (![provider respondsToSelector:@selector(llmModelIdentity)]) return @"";
+    return [provider llmModelIdentity] ?: @"";
+}
+
 BOOL YTMUTranslationDebugLoggingEnabled(void) {
     return YTMUSettingsBool(@"translationDebugLogs", NO);
 }
