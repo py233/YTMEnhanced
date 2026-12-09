@@ -1,10 +1,18 @@
-// Where the phone's lyrics panel puts things: upright, a header row, the
-// lyrics, the player and a row of tools at the bottom; on its side, a small
-// wide layout.
+// The phone's lyrics panel: Apple Music's iPhone lyrics screen upright (a
+// header row, the lyrics, the player and a row of tools at the bottom), a
+// small wide layout on its side.
 #import <UIKit/UIKit.h>
 #import "YTMUTestKit.h"
+#import "YTMUTestSettings.h"
+#import "YTMUTestFakeLyricsProvider.h"
 #import "Lyrics/YTMULyricsWideLayout.h"
 #import "Lyrics/YTMULyricsNowPlayingControlsView.h"
+#import "Lyrics/YTMULyricsTabOverlayView.h"
+#import "Lyrics/YTMULyricsPanelViewController.h"
+#import "Lyrics/YTMULyricsPanelSupport.h"
+#import "Lyrics/YTMULyricsManager.h"
+#import "Lyrics/YTMULyricsTypes.h"
+#import "Lyrics/YTMULyricsPlaybackState.h"
 
 static CGFloat PhoneControlsHeight(void) {
     return [YTMULyricsNowPlayingControlsView preferredHeightShowingVolume:NO showingRoute:NO];
@@ -23,6 +31,10 @@ static BOOL PhoneInside(CGRect r, CGSize size, UIEdgeInsets safe) {
 static BOOL PhoneApart(CGRect a, CGRect b) {
     if (CGRectIsEmpty(a) || CGRectIsEmpty(b)) return YES;
     return !CGRectIntersectsRect(CGRectInset(a, 0.5, 0.5), CGRectInset(b, 0.5, 0.5));
+}
+
+static void PhoneSpin(NSTimeInterval seconds) {
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
 }
 
 YTMU_TEST(LyricsPhone_spec_headerLyricsPlayerAndTools_topToBottom) {
@@ -123,4 +135,62 @@ YTMU_TEST(LyricsPhone_spec_onItsSide_coverLeft_lyricsRight_toolsAtTheEdge) {
         YTMU_ASSERT(CGRectIsEmpty(only.controlsFrame) && only.artworkFrame.size.width < 60, "%@: lyrics only shrinks the cover to a header", name);
         YTMU_ASSERT(PhoneInside(only.lyricsFrame, size, safe) && only.lyricsFrame.size.height >= 180, "%@: and the lyrics take the page", name);
     }
+}
+
+#pragma mark - The panel
+
+static YTMULyricsPanelViewController *PhonePanel(CGSize size, id nowPlaying, UIWindow **outWindow) {
+    UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, size.width, size.height)];
+    YTMULyricsPanelViewController *vc = [[YTMULyricsPanelViewController alloc] init];
+    vc.nowPlayingViewController = nowPlaying;
+    window.rootViewController = vc;
+    window.hidden = NO;
+    vc.view.frame = window.bounds;
+    [vc.view layoutIfNeeded];
+    PhoneSpin(0.25);
+    *outWindow = window;
+    return vc;
+}
+
+static void PhoneInstallLyrics(void) {
+    YTMUTestSetSettings(@{@"lyricsTranslationEnabled": @NO, @"lyricsRomanization": @NO, @"translationProvider": @"google"});
+    YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
+    [manager setValue:@[] forKey:@"providers"];
+    [manager setValue:YTMUTestSyncedResult(@"P", @"Phone Song", @"Artist", 30) forKey:@"currentResult"];
+    [manager setValue:@(YTMULyricsFetchStateDone) forKey:@"state"];
+    [[NSNotificationCenter defaultCenter] postNotificationName:YTMULyricsDidUpdateNotification object:manager];
+}
+
+YTMU_TEST(LyricsPhone_menu_isABottomSheet_withThePlayerSwitch_andNoLyricsOnly) {
+    PhoneInstallLyrics();
+    UIWindow *window = nil;
+    YTMULyricsPanelViewController *vc = PhonePanel(CGSizeMake(390, 844), nil, &window);
+    YTMULyricsTabOverlayView *overlay = vc.lyricsOverlayView;
+    [overlay ytmu_presentLyricsMenu:overlay.menuButton];
+    PhoneSpin(0.3);
+    YTMU_ASSERT(!overlay.sheetIsCard, "a bottom sheet");
+    NSMutableSet *tags = [NSMutableSet set];
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:overlay.sheetContentView];
+    while (queue.count) {
+        UIView *view = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        if ([view isKindOfClass:[UISwitch class]]) [tags addObject:@(view.tag)];
+        [queue addObjectsFromArray:view.subviews];
+    }
+    YTMU_ASSERT([tags containsObject:@5], "the player switch");
+    YTMU_ASSERT(![tags containsObject:@6], "no lyrics-only switch upright");
+    [overlay ytmu_dismissSheet];
+    PhoneSpin(0.3);
+
+    // Switching the player off leaves the tools.
+    YTMULyricsPageSetSetting(YTMULyricsWideControlsKey, @NO);
+    PhoneSpin(0.6);
+    YTMU_ASSERT(overlay.controlsView.hidden && !overlay.translateButton.hidden, "player off, tools on");
+    YTMU_ASSERT(CGRectGetMaxY(overlay.attributionLabel.frame) <= CGRectGetMinY(overlay.translateButton.frame), "attribution over the tools");
+    YTMULyricsPageSetSetting(YTMULyricsWideControlsKey, @YES);
+    PhoneSpin(0.6);
+    YTMU_ASSERT(!overlay.controlsView.hidden && overlay.controlsView.alpha > 0.99, "and back");
+
+    window.rootViewController = nil;
+    window.hidden = YES;
 }

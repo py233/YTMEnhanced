@@ -231,12 +231,22 @@ static void WideTearDown(UIWindow *window) {
     window.hidden = YES;
 }
 
+static void WideSetPanelSize(UIWindow *window, UIViewController *vc, CGSize size) {
+    window.frame = CGRectMake(0, 0, size.width, size.height);
+    vc.view.frame = window.bounds;
+    [vc.view setNeedsLayout];
+    [vc.view layoutIfNeeded];
+}
+
 #pragma mark - Which layout
 
 YTMU_TEST(LyricsWide_layoutModeFollowsPanelSize_notDevice) {
-    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(390, 844), YES), YTMULyricsPanelLayoutModeCompact);
-    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(844, 390), YES), YTMULyricsPanelLayoutModeCompact);
-    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(932, 430), YES), YTMULyricsPanelLayoutModeCompact);
+    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(390, 844), YES), YTMULyricsPanelLayoutModePhone);
+    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(375, 667), YES), YTMULyricsPanelLayoutModePhone);
+    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(844, 390), YES), YTMULyricsPanelLayoutModePhoneWide);
+    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(932, 430), YES), YTMULyricsPanelLayoutModePhoneWide);
+    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(390, 844), NO), YTMULyricsPanelLayoutModeCompact);
+    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(844, 390), NO), YTMULyricsPanelLayoutModeCompact);
     YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(1194, 834), YES), YTMULyricsPanelLayoutModeWide);
     YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(1133, 744), YES), YTMULyricsPanelLayoutModeWide);
     YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(1366, 1024), YES), YTMULyricsPanelLayoutModeWide);
@@ -245,8 +255,16 @@ YTMU_TEST(LyricsWide_layoutModeFollowsPanelSize_notDevice) {
     YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(744, 1133), YES), YTMULyricsPanelLayoutModeTall);
     YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(1024, 1366), YES), YTMULyricsPanelLayoutModeTall);
     YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(1194, 834), NO), YTMULyricsPanelLayoutModeCompact);
-    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(699, 900), YES), YTMULyricsPanelLayoutModeCompact);
-    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(1000, 599), YES), YTMULyricsPanelLayoutModeCompact);
+    // An iPad's narrow split view is a phone-sized panel.
+    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(699, 900), YES), YTMULyricsPanelLayoutModePhone);
+    YTMU_ASSERT_EQ_INT(YTMULyricsPanelLayoutModeForSize(CGSizeMake(1000, 599), YES), YTMULyricsPanelLayoutModePhoneWide);
+    YTMU_ASSERT(YTMULyricsPanelLayoutModeIsLarge(YTMULyricsPanelLayoutModeWide) && YTMULyricsPanelLayoutModeIsLarge(YTMULyricsPanelLayoutModeTall) &&
+                !YTMULyricsPanelLayoutModeIsLarge(YTMULyricsPanelLayoutModePhone) && !YTMULyricsPanelLayoutModeIsLarge(YTMULyricsPanelLayoutModeCompact),
+                "only the iPad layouts are large");
+    YTMU_ASSERT(YTMULyricsPanelLayoutModeIsPhone(YTMULyricsPanelLayoutModePhone) && YTMULyricsPanelLayoutModeIsPhone(YTMULyricsPanelLayoutModePhoneWide) &&
+                !YTMULyricsPanelLayoutModeIsPhone(YTMULyricsPanelLayoutModeCompact), "and two are the phone's");
+    YTMU_ASSERT(YTMULyricsPanelFontScale(YTMULyricsPanelLayoutModePhone, YES) == YTMULyricsPanelFontScale(YTMULyricsPanelLayoutModePhone, NO),
+                "putting the phone's player away does not re-size the lyrics");
     YTMU_ASSERT(YTMULyricsPanelFontScale(YTMULyricsPanelLayoutModeCompact, YES) == 1.0, "compact never scales the lyrics");
     YTMU_ASSERT(YTMULyricsPanelFontScale(YTMULyricsPanelLayoutModeWide, YES) > YTMULyricsPanelFontScale(YTMULyricsPanelLayoutModeWide, NO),
                 "lyrics-only mode gets bigger lyrics");
@@ -969,7 +987,7 @@ YTMU_TEST(LyricsWide_panel_landscapeIPad_usesWideLayout) {
     WideTearDown(window);
 }
 
-YTMU_TEST(LyricsWide_panel_portraitIPad_usesTallLayout_phoneStaysCompact) {
+YTMU_TEST(LyricsWide_panel_portraitIPad_usesTallLayout_phoneUsesThePhoneLayout) {
     WideSettings(nil);
     WideInstall(YTMUTestSyncedResult(@"S", @"Tall Song", @"Artist", 6));
     UIWindow *window = nil;
@@ -980,16 +998,47 @@ YTMU_TEST(LyricsWide_panel_portraitIPad_usesTallLayout_phoneStaysCompact) {
 
     vc = WideMakePanel(CGSizeMake(390, 844), &window, nil, nil);
     YTMULyricsTabOverlayView *overlay = vc.lyricsOverlayView;
-    YTMU_ASSERT_EQ_INT(overlay.layoutMode, YTMULyricsPanelLayoutModeCompact);
-    YTMU_ASSERT(overlay.currentSpec == nil, "no spec on the phone");
-    YTMU_ASSERT(overlay.controlsView.hidden && overlay.sourceChipButton.hidden && overlay.grabberButton.hidden && overlay.immersiveButton.hidden, "no iPad pieces on the phone");
-    YTMU_ASSERT(!vc.closeButton.hidden, "the phone keeps its X");
-    YTMU_ASSERT(!overlay.syncedLyricsView.boldLines, "phone lyrics styling unchanged");
-    YTMU_ASSERT(!overlay.headerSeparatorView.hidden, "phone header unchanged");
-    YTMU_ASSERT(overlay.controlsView.volumeView == nil, "no system volume view in the phone layout");
-    YTMU_ASSERT(overlay.backgroundImageView.hidden, "no artwork backdrop on the phone");
-    YTMU_ASSERT(overlay.artworkImageView.frame.size.width == 48, "phone header cover is 48 pt");
-    YTMU_ASSERT(!vc.prefersHomeIndicatorAutoHidden, "home indicator stays on the phone");
+    YTMU_ASSERT_EQ_INT(overlay.layoutMode, YTMULyricsPanelLayoutModePhone);
+    YTMULyricsWideLayoutSpec *spec = overlay.currentSpec;
+    YTMU_ASSERT(spec != nil, "a spec on the phone");
+    YTMU_ASSERT(!overlay.controlsView.hidden && !overlay.sourceChipButton.hidden && !overlay.textSizeChipButton.hidden && !overlay.translateButton.hidden &&
+                !overlay.grabberButton.hidden, "player, tools and grabber on the phone");
+    YTMU_ASSERT(overlay.immersiveButton.hidden, "no lyrics-only toggle: the player puts itself away");
+    YTMU_ASSERT(vc.closeButton.hidden, "no X: the grabber closes, as on the iPad");
+    YTMU_ASSERT(overlay.syncedLyricsView.boldLines && overlay.syncedLyricsView.fadesEdges, "Apple-style lines");
+    YTMU_ASSERT(fabs(overlay.syncedLyricsView.fontScale - 1.18) < 0.01, "a little bigger than before");
+    YTMU_ASSERT(overlay.headerSeparatorView.hidden, "no header rule");
+    YTMU_ASSERT(!overlay.controlsView.showsVolume && overlay.controlsView.volumeView == nil, "no volume bar: a phone has buttons for that");
+    YTMU_ASSERT(!overlay.controlsView.showsRoute, "AirPlay sits among the tools, not under the player");
+    YTMU_ASSERT(fabs(overlay.controlsView.preferredHeight - [YTMULyricsNowPlayingControlsView preferredHeightShowingVolume:NO showingRoute:NO]) < 0.5,
+                "the player is the bar and the transport row");
+    YTMU_ASSERT(!overlay.backgroundImageView.hidden, "the cover's backdrop, as on the iPad");
+    YTMU_ASSERT(CGRectEqualToRect(overlay.artworkImageView.frame, spec.artworkFrame) && overlay.artworkImageView.frame.size.width == 52, "a 52 pt cover in the header");
+    YTMU_ASSERT(overlay.artworkShadowView.hidden, "no shadow under the small cover");
+    YTMU_ASSERT(CGRectEqualToRect(overlay.syncedLyricsView.frame, spec.lyricsFrame) && CGRectEqualToRect(overlay.controlsView.frame, spec.controlsFrame), "where the spec says");
+    YTMU_ASSERT(CGRectGetMaxY(overlay.syncedLyricsView.frame) < CGRectGetMinY(overlay.controlsView.frame), "lyrics above the player");
+    CGFloat rowY = CGRectGetMidY(spec.toolRowFrame);
+    for (UIButton *tool in @[overlay.sourceChipButton, overlay.textSizeChipButton, overlay.translateButton]) {
+        YTMU_ASSERT(fabs(CGRectGetMidY(tool.frame) - rowY) < 0.5 && CGRectGetMinY(tool.frame) > CGRectGetMaxY(overlay.controlsView.frame), "tools in the row under the player: %@", NSStringFromCGRect(tool.frame));
+    }
+    YTMU_ASSERT(CGRectGetMinX(overlay.sourceChipButton.frame) == CGRectGetMinX(spec.toolRowFrame), "the row starts at the margin");
+    YTMU_ASSERT(overlay.queueButton.hidden, "no queue: no queue button");
+    UIView *lastTool = overlay.routeButtonView ?: overlay.translateButton;
+    YTMU_ASSERT(fabs(CGRectGetMaxX(lastTool.frame) - CGRectGetMaxX(spec.toolRowFrame)) < 0.5, "the buttons shown are spread edge to edge: %@ in %@",
+                NSStringFromCGRect(lastTool.frame), NSStringFromCGRect(spec.toolRowFrame));
+    YTMU_ASSERT(!vc.prefersHomeIndicatorAutoHidden, "home indicator stays on an upright phone");
+
+    // On its side: the small wide layout.
+    WideSetPanelSize(window, vc, CGSizeMake(844, 390));
+    WideSpin(0.2);
+    YTMU_ASSERT_EQ_INT(overlay.layoutMode, YTMULyricsPanelLayoutModePhoneWide);
+    spec = overlay.currentSpec;
+    YTMU_ASSERT(CGRectGetMaxX(overlay.artworkImageView.frame) < CGRectGetMinX(overlay.syncedLyricsView.frame), "cover left, lyrics right");
+    YTMU_ASSERT(!overlay.controlsView.hidden && CGRectEqualToRect(overlay.controlsView.frame, spec.controlsFrame), "the player under the cover");
+    YTMU_ASSERT(!overlay.immersiveButton.hidden, "lyrics-only toggle, as on the iPad");
+    YTMU_ASSERT(CGRectEqualToRect(overlay.translateButton.frame, spec.toolButtonFrames[2].CGRectValue), "tools stacked on the right");
+    YTMU_ASSERT(overlay.artworkImageView.frame.size.width >= 120, "a real cover: %.0f", overlay.artworkImageView.frame.size.width);
+    YTMU_ASSERT(vc.prefersHomeIndicatorAutoHidden, "home indicator hides on a phone on its side");
     WideTearDown(window);
 }
 
@@ -2347,9 +2396,23 @@ YTMU_TEST(LyricsWide_panel_queueButton_swapsTheLyricsForUpNext) {
     YTMU_ASSERT(overlay.syncedLyricsView.alpha > 0.99, "visible again");
     WideTearDown(window);
 
+    // The phone: up next is the last of the bottom row and takes the
+    // lyrics' place too.
     host.queueController = queue;
     vc = WideMakePanel(CGSizeMake(390, 844), &window, host, nil);
-    YTMU_ASSERT(vc.lyricsOverlayView.queueButton.hidden && vc.lyricsOverlayView.queueView.hidden, "the phone layout keeps its own look");
+    overlay = vc.lyricsOverlayView;
+    [overlay setNeedsLayout];
+    [overlay layoutIfNeeded];
+    YTMU_ASSERT(!overlay.queueButton.hidden, "a queue: the button is in the phone's row");
+    YTMU_ASSERT(fabs(CGRectGetMaxX(overlay.queueButton.frame) - CGRectGetMaxX(overlay.currentSpec.toolRowFrame)) < 0.5, "at its right end: %@",
+                NSStringFromCGRect(overlay.queueButton.frame));
+    [overlay.queueButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+    WideSpin(0.45);
+    YTMU_ASSERT(overlay.showingQueue && !overlay.queueView.hidden && overlay.queueView.alpha > 0.99, "the queue takes the lyrics' place on the phone");
+    YTMU_ASSERT(CGRectGetMaxY(overlay.queueView.frame) <= CGRectGetMinY(overlay.controlsView.frame), "above the player");
+    [overlay.queueButton sendActionsForControlEvents:UIControlEventTouchUpInside];
+    WideSpin(0.45);
+    YTMU_ASSERT(!overlay.showingQueue, "and back to the lyrics");
     WideTearDown(window);
 }
 
@@ -2396,13 +2459,6 @@ static void WideCheckStillFollowing(YTMUSyncedLyricsView *lyrics, NSInteger *lin
         YTMU_ASSERT(YTMUTestWaitUntil(1.2, ^BOOL{ return fabsf(controls.progressSlider.value - expected) < 0.01f; }),
                     "%@: the progress bar stopped (%.1f, expected %.1f)", step, controls.progressSlider.value, expected);
     }
-}
-
-static void WideSetPanelSize(UIWindow *window, UIViewController *vc, CGSize size) {
-    window.frame = CGRectMake(0, 0, size.width, size.height);
-    vc.view.frame = window.bounds;
-    [vc.view setNeedsLayout];
-    [vc.view layoutIfNeeded];
 }
 
 // Every way the panel covers, moves or re-dresses the lyrics has to leave
@@ -2614,12 +2670,20 @@ YTMU_TEST(LyricsWide_lyricsKeepFollowing_onThePhone) {
     // The full-screen panel at phone size.
     UIWindow *panelWindow = nil;
     YTMULyricsPanelViewController *vc = WideMakePanel(CGSizeMake(390, 844), &panelWindow, nil, nil);
-    lyrics = vc.lyricsOverlayView.syncedLyricsView;
+    YTMULyricsTabOverlayView *panel = vc.lyricsOverlayView;
+    YTMU_ASSERT_EQ_INT(panel.layoutMode, YTMULyricsPanelLayoutModePhone);
+    lyrics = panel.syncedLyricsView;
     YTMU_ASSERT(WideLyricsFollow(lyrics, line, 3.0), "panel setup: the lyrics follow");
     vc.view.alpha = 0.0;
     WideSpin(0.3);
     vc.view.alpha = 1.0;
     WideCheckStillFollowing(lyrics, &line, @"the phone panel faded out and in");
+    WideSetPanelSize(panelWindow, vc, CGSizeMake(844, 390));
+    WideSpin(0.3);
+    WideCheckStillFollowing(lyrics, &line, @"the phone turned on its side");
+    WideSetPanelSize(panelWindow, vc, CGSizeMake(390, 844));
+    WideSpin(0.3);
+    WideCheckStillFollowing(lyrics, &line, @"and upright again");
     WideTearDown(panelWindow);
 }
 

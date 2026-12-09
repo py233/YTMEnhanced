@@ -100,6 +100,7 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
 @property (readwrite, copy, nonatomic) NSArray<UIImageView *> *backdropBlobViews;
 @property (readwrite, strong, nonatomic) UIColor *plainBackdropColor;
 @property (assign, nonatomic) CGFloat backdropLuminance;
+@property (readwrite, strong, nonatomic) UIView *routeButtonView;
 @end
 
 // VoiceOver cannot drag: activating the grabber closes the panel.
@@ -301,6 +302,25 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
         [self insertSubview:self.queueView aboveSubview:self.attributionLabel];
         self.immersiveButton = [self ytmu_toolButtonWithSymbol:@"arrow.up.left.and.arrow.down.right" action:@selector(ytmu_toggleImmersive)];
         self.immersiveButton.accessibilityLabel = YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only");
+
+        // AirPlay for the phone layouts' tool buttons: AVKit's picker on a
+        // tool button's square, opening the system's route menu itself.
+        Class pickerClass = NSClassFromString(@"AVRoutePickerView");
+        if (pickerClass && [pickerClass isSubclassOfClass:[UIView class]]) {
+            UIView *square = [[UIView alloc] initWithFrame:CGRectZero];
+            square.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.14];
+            square.layer.cornerRadius = 10.0;
+            square.layer.cornerCurve = kCACornerCurveContinuous;
+            square.clipsToBounds = YES;
+            square.hidden = YES;
+            UIView *picker = [[pickerClass alloc] initWithFrame:CGRectZero];
+            picker.tintColor = [UIColor whiteColor];
+            YTMUSafeSetValueForKey(picker, @"activeTintColor", [UIColor colorWithRed:0.42 green:0.78 blue:1.0 alpha:1.0]);
+            picker.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            [square addSubview:picker];
+            [self addSubview:square];
+            self.routeButtonView = square;
+        }
 
         // Apple-style grabber: a pill at the top centre to pull the panel
         // down by.
@@ -655,7 +675,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     // indicator area). Allow up to 0.62 so the last row stays
     // tappable, while still preventing absurd sheets on big lists.
     CGFloat sheetHeight = MIN(host.bounds.size.height * 0.62, height + safe.bottom);
-    BOOL card = self.layoutMode != YTMULyricsPanelLayoutModeCompact;
+    BOOL card = YTMULyricsPanelLayoutModeIsLarge(self.layoutMode);
     self.sheetIsCard = card;
 
     if (!backdrop) {
@@ -1021,7 +1041,9 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     // it can be turned back on; its style rows only while it is in use.
     BOOL regularCapable = self.wideLayoutAllowed && YTMULyricsPanelSizeIsRegular(self.bounds.size);
     BOOL regular = self.layoutMode != YTMULyricsPanelLayoutModeCompact;
-    NSUInteger rows = 6 + (regularCapable ? 1 : 0) + (regular ? 4 : 0) + (self.wideLayoutAllowed ? 1 : 0);
+    // No lyrics-only switch on an upright phone: its layout has none.
+    BOOL lyricsOnly = regular && self.layoutMode != YTMULyricsPanelLayoutModePhone;
+    NSUInteger rows = 6 + (regularCapable ? 1 : 0) + (regular ? 3 : 0) + (lyricsOnly ? 1 : 0) + (self.wideLayoutAllowed ? 1 : 0);
     [self ytmu_prepareSheetWithHeight:52.0 + 48.0 * (CGFloat)rows title:YTMULyricsPageLocalized(@"LYRICS_PANEL_TITLE", @"Lyrics")];
     CGFloat y = 46.0;
     NSString *source = YTMULyricsPageString(@"lyricsPreferredSource", @"auto");
@@ -1048,6 +1070,8 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
         y += 48.0;
         [self ytmu_addSwitchRowAtY:y symbol:@"playpause" title:YTMULyricsPageLocalized(@"LYRICS_PLAYER_CONTROLS", @"Player controls") on:YTMULyricsPageBoolDefault(YTMULyricsWideControlsKey, YES) tag:5];
         y += 48.0;
+    }
+    if (lyricsOnly) {
         [self ytmu_addSwitchRowAtY:y symbol:@"arrow.up.left.and.arrow.down.right" title:YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only") on:YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO) tag:6];
         y += 48.0;
     }
@@ -1399,8 +1423,10 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     return YTMULyricsPanelLayoutModeForSize(self.bounds.size, YTMULyricsPageBoolDefault(YTMULyricsWideLayoutKey, YES));
 }
 
+// The lyrics-only setting. The phone in portrait has none.
 - (BOOL)ytmu_isImmersive {
-    return self.layoutMode != YTMULyricsPanelLayoutModeCompact && YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO);
+    return self.layoutMode != YTMULyricsPanelLayoutModeCompact && self.layoutMode != YTMULyricsPanelLayoutModePhone &&
+           YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO);
 }
 
 - (BOOL)ytmu_showsControls {
@@ -1436,6 +1462,8 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 // settings; frames are set by -ytmu_layoutRegular / -ytmu_layoutCompact.
 - (void)ytmu_applyLayoutStyle {
     BOOL regular = self.layoutMode != YTMULyricsPanelLayoutModeCompact;
+    BOOL phone = self.layoutMode == YTMULyricsPanelLayoutModePhone;
+    BOOL anyPhone = YTMULyricsPanelLayoutModeIsPhone(self.layoutMode);
     BOOL immersive = [self ytmu_isImmersive];
     NSString *backgroundStyle = [self ytmu_backgroundStyle];
     BOOL backdrop = regular && ![backgroundStyle isEqualToString:@"solid"];
@@ -1446,12 +1474,27 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     for (UIImageView *blob in self.backdropBlobViews) blob.superview.hidden = !blobs;
     // Plain keeps the dim's gentle darkening toward the bottom.
     self.backgroundDimView.hidden = !regular;
-    self.artworkShadowView.hidden = !regular || immersive;
+    self.artworkShadowView.hidden = !regular || immersive || phone;
     self.headerSeparatorView.hidden = regular;
+    // A phone has volume buttons, and its AirPlay sits among the tools.
+    self.controlsView.showsVolume = !anyPhone;
+    self.controlsView.showsRoute = !anyPhone;
     self.controlsView.hidden = ![self ytmu_showsControls];
-    for (UIButton *button in @[self.sourceChipButton, self.textSizeChipButton, self.translateButton, self.immersiveButton]) {
+    for (UIButton *button in @[self.sourceChipButton, self.textSizeChipButton, self.translateButton]) {
         button.hidden = !regular;
     }
+    self.immersiveButton.hidden = !regular || phone;
+    self.routeButtonView.hidden = !anyPhone;
+    // The phone's bottom row has bigger buttons.
+    CGFloat symbolSize = phone ? 16.0 : 14.0;
+    for (UIButton *button in @[self.sourceChipButton, self.textSizeChipButton, self.translateButton, self.queueButton]) {
+        button.layer.cornerRadius = phone ? 10.0 : 8.0;
+        if (@available(iOS 13.0, *)) {
+            [button setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:symbolSize weight:UIImageSymbolWeightSemibold]
+                                    forImageInState:UIControlStateNormal];
+        }
+    }
+    self.routeButtonView.layer.cornerRadius = phone ? 10.0 : 8.0;
     self.queueView.hidden = !regular || !self.showingQueue;
     self.grabberButton.hidden = !regular;
     self.dismissPan.enabled = regular;
@@ -1464,9 +1507,11 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     [self ytmu_applyBackdropColor];
     [self ytmu_applyBackdropDim];
 
-    self.artworkImageView.isAccessibilityElement = regular;
-    self.artworkImageView.accessibilityTraits = regular ? UIAccessibilityTraitButton | UIAccessibilityTraitImage : UIAccessibilityTraitNone;
-    self.artworkImageView.accessibilityLabel = regular ? YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only") : nil;
+    // The cover toggles lyrics-only, which an upright phone does not have.
+    BOOL coverIsButton = regular && !phone;
+    self.artworkImageView.isAccessibilityElement = coverIsButton;
+    self.artworkImageView.accessibilityTraits = coverIsButton ? UIAccessibilityTraitButton | UIAccessibilityTraitImage : UIAccessibilityTraitNone;
+    self.artworkImageView.accessibilityLabel = coverIsButton ? YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only") : nil;
 
     self.syncedLyricsView.fontScale = YTMULyricsPanelFontScale(self.layoutMode, immersive);
     self.syncedLyricsView.lineAlignment = alignment;
@@ -1550,7 +1595,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     }
 
     CGFloat side = spec.artworkFrame.size.width;
-    CGFloat radius = immersive ? 7.0 : MAX(10.0, round(side * 0.028));
+    CGFloat radius = (immersive || side < 80.0) ? 7.0 : MAX(10.0, round(side * 0.028));
     self.artworkImageView.frame = spec.artworkFrame;
     self.artworkImageView.layer.cornerRadius = radius;
     self.artworkShadowView.frame = spec.artworkFrame;
@@ -1583,6 +1628,15 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     NSArray<UIButton *> *tools = @[self.sourceChipButton, self.textSizeChipButton, self.translateButton, self.queueButton];
     for (NSUInteger idx = 0; idx < tools.count && idx < spec.toolButtonFrames.count; idx++) {
         tools[idx].frame = spec.toolButtonFrames[idx].CGRectValue;
+    }
+    self.routeButtonView.frame = spec.routeButtonFrame;
+    if (!CGRectIsEmpty(spec.toolRowFrame)) {
+        // The phone's row: the buttons it shows, spread edge to edge.
+        NSMutableArray<UIView *> *shown = [NSMutableArray arrayWithObjects:self.sourceChipButton, self.textSizeChipButton, self.translateButton, nil];
+        if (self.routeButtonView) [shown addObject:self.routeButtonView];
+        if (!self.queueButton.hidden) [shown addObject:self.queueButton];
+        NSArray<NSValue *> *frames = YTMULyricsSpreadFrames(spec.toolRowFrame, shown.count, spec.toolButtonSide);
+        for (NSUInteger idx = 0; idx < shown.count; idx++) shown[idx].frame = frames[idx].CGRectValue;
     }
     // The queue takes the lyrics' place, no wider than a comfortable list.
     CGRect queueFrame = spec.lyricsFrame;
@@ -1675,6 +1729,8 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 - (void)ytmu_updateQueueAvailability {
     BOOL regular = self.layoutMode != YTMULyricsPanelLayoutModeCompact;
     BOOL available = regular && [self.queueView updateAvailability];
+    // The phone's row spreads the buttons it shows.
+    if (self.queueButton.hidden == available && self.layoutMode == YTMULyricsPanelLayoutModePhone) [self setNeedsLayout];
     self.queueButton.hidden = !available;
     if (!available && self.showingQueue) [self ytmu_setShowingQueue:NO animated:self.window != nil];
 }
@@ -1735,6 +1791,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 - (BOOL)ytmu_dismissPanMayStartOnView:(UIView *)view {
     if (!view) return NO;
     NSMutableArray<UIView *> *excluded = [NSMutableArray arrayWithObjects:self.syncedLyricsView, self.lyricsTextView, self.controlsView, self.queueView, nil];
+    if (self.routeButtonView) [excluded addObject:self.routeButtonView];
     if (self.sheetContentView) [excluded addObject:self.sheetContentView];
     if (self.sheetBackdropView) [excluded addObject:self.sheetBackdropView];
     for (UIView *other in excluded) {
@@ -1795,7 +1852,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 }
 
 - (void)ytmu_toggleImmersive {
-    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact) return;
+    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact || self.layoutMode == YTMULyricsPanelLayoutModePhone) return;
     YTMULyricsPageSetSetting(YTMULyricsWideImmersiveKey, @(!YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO)));
 }
 

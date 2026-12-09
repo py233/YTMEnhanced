@@ -15,8 +15,10 @@ BOOL YTMULyricsPanelSizeIsRegular(CGSize size) {
 }
 
 YTMULyricsPanelLayoutMode YTMULyricsPanelLayoutModeForSize(CGSize size, BOOL wideLayoutEnabled) {
-    if (!wideLayoutEnabled || !YTMULyricsPanelSizeIsRegular(size)) return YTMULyricsPanelLayoutModeCompact;
-    return size.width > size.height ? YTMULyricsPanelLayoutModeWide : YTMULyricsPanelLayoutModeTall;
+    if (!wideLayoutEnabled) return YTMULyricsPanelLayoutModeCompact;
+    BOOL landscape = size.width > size.height;
+    if (YTMULyricsPanelSizeIsRegular(size)) return landscape ? YTMULyricsPanelLayoutModeWide : YTMULyricsPanelLayoutModeTall;
+    return landscape ? YTMULyricsPanelLayoutModePhoneWide : YTMULyricsPanelLayoutModePhone;
 }
 
 BOOL YTMULyricsPanelLayoutModeIsLarge(YTMULyricsPanelLayoutMode mode) {

@@ -12,9 +12,12 @@
 //
 // On a large panel (an iPad; see YTMULyricsWideLayout.h) the same view lays
 // itself out wide — cover, title and player on the left, lyrics on the
-// right, after Apple Music's iPad player — or tall in portrait. Only the
-// full-screen panel allows that; the player-tab overlay always stays
-// compact.
+// right, after Apple Music's iPad player — or tall in portrait. On a phone
+// it takes Apple Music's iPhone lyrics screen: a header row, the lyrics, and
+// the player with the tool buttons at the bottom; on its side, a smaller
+// wide layout. Only
+// the full-screen panel allows any of that; the player-tab overlay always
+// stays compact.
 
 @interface YTMULyricsTabOverlayView : UIView
 @property (retain, nonatomic) UIScrollView *sourceScrollView;
@@ -61,6 +64,9 @@
 @property (readonly, nonatomic) BOOL showingQueue;
 // Lyrics-only toggle, bottom right.
 @property (retain, nonatomic) UIButton *immersiveButton;
+// AirPlay among the tool buttons in the phone layouts (nil when AVKit has
+// no route picker).
+@property (readonly, nonatomic) UIView *routeButtonView;
 // Top-centre grabber. The panel follows a downward drag that starts on it
 // (or anywhere outside the lyrics, the queue and the controls) and closes
 // when let go far or fast enough; see dismissPan.

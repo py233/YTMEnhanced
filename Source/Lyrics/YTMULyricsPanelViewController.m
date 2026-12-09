@@ -207,8 +207,11 @@
     [self ytmu_restoreIdleTimer];
 }
 
+// Out of the way where the panel reads like a full-screen picture (an iPad,
+// a phone on its side); a phone held upright keeps it, as Apple Music does.
 - (BOOL)prefersHomeIndicatorAutoHidden {
-    return self.lyricsOverlayView.layoutMode != YTMULyricsPanelLayoutModeCompact;
+    YTMULyricsPanelLayoutMode mode = self.lyricsOverlayView.layoutMode;
+    return YTMULyricsPanelLayoutModeIsLarge(mode) || mode == YTMULyricsPanelLayoutModePhoneWide;
 }
 
 - (void)ytmu_closeLyricsPanel:(id)sender {
@@ -371,8 +374,11 @@
     [commands addObject:[self ytmu_command:UIKeyInputRightArrow flags:UIKeyModifierCommand action:@selector(ytmu_keyNext:) title:YTMULyricsPageLocalized(@"LYRICS_KEY_NEXT", @"Next track")]];
     [commands addObject:[self ytmu_command:@"=" flags:UIKeyModifierCommand action:@selector(ytmu_keyLarger:) title:YTMULyricsPageLocalized(@"LYRICS_KEY_LARGER", @"Larger lyrics")]];
     [commands addObject:[self ytmu_command:@"-" flags:UIKeyModifierCommand action:@selector(ytmu_keySmaller:) title:YTMULyricsPageLocalized(@"LYRICS_KEY_SMALLER", @"Smaller lyrics")]];
-    if (self.lyricsOverlayView.layoutMode != YTMULyricsPanelLayoutModeCompact) {
-        [commands addObject:[self ytmu_command:@"i" flags:UIKeyModifierCommand action:@selector(ytmu_keyImmersive:) title:YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only")]];
+    YTMULyricsPanelLayoutMode mode = self.lyricsOverlayView.layoutMode;
+    if (mode != YTMULyricsPanelLayoutModeCompact) {
+        if (mode != YTMULyricsPanelLayoutModePhone) {
+            [commands addObject:[self ytmu_command:@"i" flags:UIKeyModifierCommand action:@selector(ytmu_keyImmersive:) title:YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only")]];
+        }
         if (!self.lyricsOverlayView.queueButton.hidden) {
             [commands addObject:[self ytmu_command:@"u" flags:UIKeyModifierCommand action:@selector(ytmu_keyQueue:) title:YTMULyricsPageLocalized(@"LYRICS_UP_NEXT", @"Up next")]];
         }
