@@ -535,3 +535,49 @@ YTMU_TEST(Matching_repass_syncedShortTitleBeatsPlainDescription) {
                 "the plain description lyrics stayed over NetEase's synced ones (shown %@)", m.currentResult.sourceName);
     YTMU_ASSERT(m.currentResult.isSynced, "not synced");
 }
+
+// "short" names a version only as a word of its own ("Short ver.", "TV size
+// short", #shorts), never as in "Short Film": the video "Lantern (Official
+// Video) (Short Film with Studio Nimbus & Streamline)" is the song itself.
+YTMU_TEST(Matching_versionWords_shortFilmIsNotAVersion) {
+    NSString *film = @"Hollis Marrow & Kesset - Lantern (Official Video) (Short Film with Studio Nimbus & Streamline)";
+    YTMU_ASSERT(!YTMULyricsTitleMentionsVersion(film), "\"Short Film\" read as a version");
+    YTMU_ASSERT(!YTMULyricsTitleMentionsVersion(@"Shortbread Morning"), "\"Shortbread\" read as a version");
+    YTMU_ASSERT(YTMULyricsTitleNamesVersion(@"Lantern (Short ver.)"), "\"Short ver.\" not read as a version");
+    YTMU_ASSERT(YTMULyricsTitleNamesVersion(@"Lantern (TV Size Short)"), "\"TV Size Short\" not read as a version");
+    YTMU_ASSERT(YTMULyricsTitleMentionsVersion(@"Lantern #shorts"), "#shorts not read as a version");
+    YTMU_ASSERT(YTMULyricsTitleIsUnaskedVersion(@"Lantern (Live)", (@[film, @"Lantern"])), "the live take was not another version");
+}
+
+// The video's title carries the artists and "(Short Film …)", so the raw
+// pass's right song (LRCLIB's "Lantern") scored low against it; the AI's
+// re-pass then took Musixmatch's "Lantern (Live)" at 1.00 and replaced it.
+YTMU_TEST(Matching_repass_liveTakeDoesNotReplaceTheSong) {
+    YTMUTestFakeLyricsProvider *mx = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"MatchMX30"];
+    YTMUTestFakeLyricsProvider *lr = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"MatchLR30"];
+    lr.result = YTMUTestSyncedResult(@"MatchLR30", @"Lantern", @"Hollis Marrow", 22);
+    lr.result.artists = @[@"Hollis Marrow", @"Kesset"];
+    lr.result.inexact = YES;   // LRCLIB found it by search, which is what sends the AI looking
+    YTMULyricsSearchInfo *info = YTMUTestInfo(@"m-repass-live",
+        @"Hollis Marrow & Kesset - Lantern (Official Video) (Short Film with Studio Nimbus & Streamline)", @"Hollis Marrow & Kesset");
+    YTMULyricsManager *m = MatchingManager(@[mx, lr]);
+
+    YTMUTestFakeLLM *llm = [[YTMUTestFakeLLM alloc] init];
+    llm.responseText = @"{\"title_primary\":\"Lantern\",\"title_alts\":[],\"artist_primary\":\"Hollis Marrow\",\"artist_alts\":[\"Kesset\"],\"language\":\"en\",\"confidence\":0.95}";
+    [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
+    [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
+    YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
+                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES,
+                          @"translationProvider": @"fake", @"translationDebugLogs": @NO});
+    [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];
+    [m refreshWithInfo:info];
+    YTMU_ASSERT(YTMUTestWaitUntil(5, ^BOOL{ return [m.currentResult.sourceName isEqualToString:@"MatchLR30"]; }),
+                "the raw pass did not show LRCLIB's \"Lantern\" (shown %@)", m.currentResult.sourceName);
+    // Musixmatch knows only the live take, and only under the AI's names.
+    mx.result = YTMUTestSyncedResult(@"MatchMX30", @"Lantern (Live)", @"Hollis Marrow", 22);
+    YTMU_ASSERT(YTMUTestWaitUntil(8, ^BOOL{ return mx.searchCount > 0 && [mx.lastInfo.title isEqualToString:@"Lantern"]; }),
+                "the re-pass never asked with the AI's title (asked %@)", mx.lastInfo.title);
+    YTMUTestWaitUntil(1.5, ^BOOL{ return NO; });   // let the re-pass decide
+    YTMU_ASSERT_EQ_STR(m.currentResult.title, @"Lantern");
+}
+

@@ -1759,8 +1759,13 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
         // Score raw against the original YT metadata, normalized against
         // the AI-cleaned candidate metadata: that way a wrong-song raw
         // hit takes the title/artist mismatch penalty while a correctly
-        // re-located normalized hit doesn't.
-        double rawScore = [self qualityScoreForResult:rawResult forInfo:originalInfo];
+        // re-located normalized hit doesn't. A raw hit the AI's names
+        // match as well is measured by them too: LRCLIB's "Lantern" lost
+        // 0.4 against the video's "Hollis Marrow & Kesset - Lantern
+        // (Official Video) (Short Film …)" and was replaced by the re-pass's
+        // "Lantern (Live)", which the clean "Lantern" did not mark down.
+        double rawScore = MAX([self qualityScoreForResult:rawResult forInfo:originalInfo],
+                              [self qualityScoreForResult:rawResult forInfo:candidate]);
         double newScore = [self qualityScoreForResult:normalizedResult forInfo:candidate];
         if (!normalizedResult.hasText || newScore <= rawScore) {
             YTMULyricsLog(@"normalize re-pass kept raw videoId=%@ rawScore=%.2f newScore=%.2f",

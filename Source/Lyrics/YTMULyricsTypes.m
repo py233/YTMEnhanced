@@ -454,8 +454,12 @@ BOOL YTMULyricsTitleIsInstrumentalVersion(NSString *title) {
     return [regex firstMatchInString:title options:0 range:NSMakeRange(0, title.length)] != nil;
 }
 
+// "short" is a version only as a word of its own and not as in "Short Film":
+// Hollis Marrow's "Lantern (Official Video) (Short Film with Studio Nimbus …)"
+// read as a title naming a version, so Musixmatch's "Lantern (Live)" was not
+// taken for another version and replaced LRCLIB's "Lantern".
 static NSRegularExpression *YTMULyricsVersionRegex(void) {
-    return YTMULyricsCachedRegex(@"remix|\\bver\\b|version|\\blive\\b|\\btour\\b|first\\s*take|retake|remake|re-?record|acoustic|cover|slowed|sped|speed|nightcore|\\bedit|arrange|\\binst\\b|instrumental|off[\\s_-]?vocal|karaoke|tv\\s*size|short|extended|カバー|ライブ|リミックス|アレンジ|弾き語り", NSRegularExpressionCaseInsensitive);
+    return YTMULyricsCachedRegex(@"remix|\\bver\\b|version|\\blive\\b|\\btour\\b|first\\s*take|retake|remake|re-?record|acoustic|cover|slowed|sped|speed|nightcore|\\bedit|arrange|\\binst\\b|instrumental|off[\\s_-]?vocal|karaoke|tv\\s*size|\\bshorts?\\b(?!\\s*(?:film|movie|story|stories|anime|animation|drama)s?\\b)|extended|カバー|ライブ|リミックス|アレンジ|弾き語り", NSRegularExpressionCaseInsensitive);
 }
 
 BOOL YTMULyricsTitleMentionsVersion(NSString *title) {
