@@ -13,6 +13,7 @@ static void YTMUQuiet(id window) {
     ((void (*)(id, SEL, BOOL))objc_msgSend)(window, sel_registerName("setIgnoresMouseEvents:"), YES);
 }
 
+id YTMUTestAppNapActivity;   // held for the whole run
 static IMP YTMUOriginalOrderWindow;
 static void YTMUOrderWindow(id self, SEL _cmd, NSInteger place, NSInteger other) {
     if (place != 0) { YTMUQuiet(self); place = -1; other = 0; }   // NSWindowBelow, behind everything
@@ -31,6 +32,10 @@ static void YTMUReplace(Class c, const char *name, IMP imp, IMP *original) {
 }
 
 __attribute__((constructor)) static void YTMUTestQuietWindows(void) {
+    // A background app whose windows nobody sees is what App Nap slows down:
+    // its timers fire late and the timing tests' waits run out. Opt out.
+    YTMUTestAppNapActivity = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityLatencyCritical
+                                                                          reason:@"host tests run in the background"];
     Class window = NSClassFromString(@"NSWindow");
     Class app = NSClassFromString(@"NSApplication");
     Class running = NSClassFromString(@"NSRunningApplication");
