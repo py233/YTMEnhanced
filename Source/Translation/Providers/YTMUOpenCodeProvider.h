@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import "../YTMUTranslationTypes.h"
 #import "../YTMULLMEndpoint.h"
+#import "../YTMUModelList.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -59,11 +60,15 @@ BOOL YTMUOpenCodeMigrateSettings(NSMutableDictionary<NSString *, id> *settings);
 // The configured plan's base URL (or endpointBaseURL).
 - (NSString *)planBaseURL;
 
-// The chat models the configured plan serves to other apps, sorted — what
-// the settings screen's model picker lists. The catalog is public: no key
-// is needed. `fresh` skips the cache. Completion on the main queue.
-- (void)fetchCallableModelsFresh:(BOOL)fresh
-                      completion:(void (^)(NSArray<NSString *> *_Nullable models, NSError *_Nullable error))completion;
+// What the settings screen's model picker lists: the chat models the
+// configured plan serves to other apps, with their prices (USD per million
+// tokens, from the catalog's `cost.text`). Asked with the API key when one
+// is set, because then Zen answers only the models enabled for the key's
+// workspace in the OpenCode console (Go answers its whole plan either way);
+// without a key, the public catalog. Always fetched afresh, never cached
+// for routing (a keyed list is a subset of the catalog). Completion on the
+// main queue.
+- (void)fetchModelListWithCompletion:(void (^)(YTMULLMModelList *_Nullable list, NSError *_Nullable error))completion;
 
 // Drops every cached catalog and remembered per-model fallback.
 + (void)resetCachesForTesting;

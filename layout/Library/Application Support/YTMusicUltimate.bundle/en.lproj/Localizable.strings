@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "Everything";
 "CACHE_CLEARED_COUNT_FORMAT" = "Removed %lu stored entries.";
 "CACHE_CLEARED_SONG_FORMAT" = "Removed %lu stored entries for this song. Looking it up again.";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "Available models";
+"MODEL_LIST_CURRENT_HEADER" = "Current model";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "Not among the available models below. It stays selected until you pick another, but requests to it may fail.";
+"MODEL_LIST_PRICE_FREE" = "Free";
+"MODEL_LIST_PRICE_UNIT" = "Prices are in USD per million tokens: input / output.";
+"MODEL_LIST_NO_PRICES" = "This provider’s model list has no prices.";
+"MODEL_LIST_API_KEY" = "The models this API key can use.";
+"MODEL_LIST_SERVER" = "The models this server lists for your API key.";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "Only the models enabled for your workspace in the OpenCode console.";
+"MODEL_LIST_OPENCODE_GO" = "Every model in the Go plan. Go counts each request against its usage limits at these prices.";
+"MODEL_LIST_OPENCODE_NO_KEY" = "Every model OpenCode offers. Enter your API key to list only the ones enabled for your workspace.";

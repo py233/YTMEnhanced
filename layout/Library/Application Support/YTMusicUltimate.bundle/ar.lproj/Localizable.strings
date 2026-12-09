@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "الكل";
 "CACHE_CLEARED_COUNT_FORMAT" = "تم حذف %lu من الإدخالات المحفوظة.";
 "CACHE_CLEARED_SONG_FORMAT" = "تم حذف %lu من الإدخالات المحفوظة لهذه الأغنية. جارٍ البحث من جديد.";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "النماذج المتاحة";
+"MODEL_LIST_CURRENT_HEADER" = "النموذج الحالي";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "ليس ضمن النماذج المتاحة أدناه. يبقى محددًا إلى أن تختار نموذجًا آخر، لكن الطلبات إليه قد تفشل.";
+"MODEL_LIST_PRICE_FREE" = "مجاني";
+"MODEL_LIST_PRICE_UNIT" = "الأسعار بالدولار الأمريكي لكل مليون رمز: الإدخال / الإخراج.";
+"MODEL_LIST_NO_PRICES" = "قائمة نماذج هذا المزوّد لا تتضمن أسعارًا.";
+"MODEL_LIST_API_KEY" = "النماذج التي يمكن لمفتاح API هذا استخدامها.";
+"MODEL_LIST_SERVER" = "النماذج التي يعرضها هذا الخادم لمفتاح API الخاص بك.";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "النماذج المفعّلة لمساحة عملك في وحدة تحكم OpenCode فقط.";
+"MODEL_LIST_OPENCODE_GO" = "كل نماذج خطة Go. تحتسب Go كل طلب من حدود الاستخدام وفق هذه الأسعار.";
+"MODEL_LIST_OPENCODE_NO_KEY" = "كل النماذج التي تقدمها OpenCode. أدخل مفتاح API لعرض النماذج المفعّلة لمساحة عملك فقط.";

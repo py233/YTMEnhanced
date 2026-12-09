@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "Tất cả";
 "CACHE_CLEARED_COUNT_FORMAT" = "Đã xóa %lu mục đã lưu.";
 "CACHE_CLEARED_SONG_FORMAT" = "Đã xóa %lu mục đã lưu của bài hát này. Đang tìm lại.";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "Mô hình khả dụng";
+"MODEL_LIST_CURRENT_HEADER" = "Mô hình hiện tại";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "Không có trong các mô hình khả dụng bên dưới. Mô hình này vẫn được chọn cho đến khi bạn chọn mô hình khác, nhưng các yêu cầu tới nó có thể thất bại.";
+"MODEL_LIST_PRICE_FREE" = "Miễn phí";
+"MODEL_LIST_PRICE_UNIT" = "Giá tính bằng USD cho mỗi triệu token: đầu vào / đầu ra.";
+"MODEL_LIST_NO_PRICES" = "Danh sách mô hình của nhà cung cấp này không có giá.";
+"MODEL_LIST_API_KEY" = "Các mô hình mà khóa API này dùng được.";
+"MODEL_LIST_SERVER" = "Các mô hình mà máy chủ này liệt kê cho khóa API của bạn.";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "Chỉ các mô hình đã bật cho không gian làm việc của bạn trong bảng điều khiển OpenCode.";
+"MODEL_LIST_OPENCODE_GO" = "Mọi mô hình trong gói Go. Go tính mỗi yêu cầu vào hạn mức sử dụng theo các mức giá này.";
+"MODEL_LIST_OPENCODE_NO_KEY" = "Mọi mô hình OpenCode cung cấp. Nhập khóa API để chỉ thấy các mô hình đã bật cho không gian làm việc của bạn.";

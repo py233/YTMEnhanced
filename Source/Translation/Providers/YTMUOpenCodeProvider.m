@@ -140,8 +140,52 @@ static NSError *YTMUOpenCodeError(YTMUTranslationErrorCode code, NSString *messa
     return YTMUTranslationMakeError(code, message);
 }
 
-// `<base>/v1/models`, cached per base URL. The catalog is public: no key
-// is sent for it.
+// GET `<base>/v1/models`: the entries with an id, or an error. `apiKey`
+// (may be nil) goes in as a Bearer token. The catalog is public, but the
+// gateway answers a key with what that key's workspace has enabled (Zen), and
+// an empty Bearer with 401 — so no key, no header.
+static void YTMUOpenCodeRequestCatalog(NSString *base, NSString *apiKey, YTMUOpenCodeCatalogCompletion completion) {
+    NSURL *url = [NSURL URLWithString:[base stringByAppendingString:@"/v1/models"]];
+    if (!url) {
+        completion(nil, YTMUOpenCodeError(YTMUTranslationErrorUnknown, [NSString stringWithFormat:@"Invalid OpenCode base URL: %@", base]));
+        return;
+    }
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.timeoutInterval = 10.0;
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    if (apiKey.length) {
+        // A keyed request is the gateway's own business: the full client
+        // headers, like every other keyed request to it.
+        [YTMUOpenCodeClientHeaders(@"models") enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
+            [request setValue:value forHTTPHeaderField:name];
+        }];
+        [request setValue:[@"Bearer " stringByAppendingString:apiKey] forHTTPHeaderField:@"Authorization"];
+    } else {
+        [request setValue:YTMUOpenCodeClientHeaders(@"catalog")[@"User-Agent"] forHTTPHeaderField:@"User-Agent"];
+    }
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *networkError) {
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        NSError *error = networkError;
+        if (!error && (status < 200 || status >= 300)) {
+            error = YTMUTranslationHTTPError(@"OpenCode model list", status, data, 200);
+        }
+        if (error) { completion(nil, error); return; }
+        id json = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        id list = [json isKindOfClass:[NSDictionary class]] ? json[@"data"] : nil;
+        if (![list isKindOfClass:[NSArray class]]) {
+            completion(nil, YTMUOpenCodeError(YTMUTranslationErrorUnknown, @"OpenCode model list: unexpected shape"));
+            return;
+        }
+        NSMutableArray *valid = [NSMutableArray array];
+        for (id entry in list) {
+            if ([entry isKindOfClass:[NSDictionary class]] && [entry[@"id"] isKindOfClass:[NSString class]]) [valid addObject:entry];
+        }
+        completion(valid, nil);
+    }] resume];
+}
+
+// The public catalog behind the routing, cached per base URL. No key is
+// sent for it: routing needs every model the plan serves.
 static void YTMUOpenCodeLoadCatalog(NSString *base, BOOL fresh, YTMUOpenCodeCatalogCompletion completion) {
     NSMutableDictionary *records = YTMUOpenCodeCatalogRecords();
     NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
@@ -160,36 +204,7 @@ static void YTMUOpenCodeLoadCatalog(NSString *base, BOOL fresh, YTMUOpenCodeCata
     YTMUInflightCoalescer *inflight = YTMUOpenCodeCatalogInflight();
     if (![inflight beginOrJoinKey:base completion:completion]) return;
 
-    NSURL *url = [NSURL URLWithString:[base stringByAppendingString:@"/v1/models"]];
-    if (!url) {
-        NSError *error = YTMUOpenCodeError(YTMUTranslationErrorUnknown, [NSString stringWithFormat:@"Invalid OpenCode base URL: %@", base]);
-        for (YTMUOpenCodeCatalogCompletion queued in [inflight takeCompletionsForKey:base]) queued(nil, error);
-        return;
-    }
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
-    request.timeoutInterval = 10.0;
-    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
-    [request setValue:YTMUOpenCodeClientHeaders(@"catalog")[@"User-Agent"] forHTTPHeaderField:@"User-Agent"];
-    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *networkError) {
-        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
-        NSArray<NSDictionary *> *models = nil;
-        NSError *error = networkError;
-        if (!error && (status < 200 || status >= 300)) {
-            error = YTMUTranslationHTTPError(@"OpenCode model list", status, data, 200);
-        }
-        if (!error) {
-            id json = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-            id list = [json isKindOfClass:[NSDictionary class]] ? json[@"data"] : nil;
-            if ([list isKindOfClass:[NSArray class]]) {
-                NSMutableArray *valid = [NSMutableArray array];
-                for (id entry in list) {
-                    if ([entry isKindOfClass:[NSDictionary class]] && [entry[@"id"] isKindOfClass:[NSString class]]) [valid addObject:entry];
-                }
-                models = valid;
-            } else {
-                error = YTMUOpenCodeError(YTMUTranslationErrorUnknown, @"OpenCode model list: unexpected shape");
-            }
-        }
+    YTMUOpenCodeRequestCatalog(base, nil, ^(NSArray<NSDictionary *> *models, NSError *error) {
         @synchronized (records) {
             YTMUOpenCodeCatalogRecord *record = records[base] ?: [[YTMUOpenCodeCatalogRecord alloc] init];
             NSTimeInterval at = [NSDate timeIntervalSinceReferenceDate];
@@ -204,7 +219,7 @@ static void YTMUOpenCodeLoadCatalog(NSString *base, BOOL fresh, YTMUOpenCodeCata
             records[base] = record;
         }
         for (YTMUOpenCodeCatalogCompletion queued in [inflight takeCompletionsForKey:base]) queued(models, models ? nil : error);
-    }] resume];
+    });
 }
 
 #pragma mark - Routing
@@ -324,16 +339,24 @@ static NSMutableSet<NSString *> *YTMUOpenCodePlainModels(void) {
     return [[self plan] isEqualToString:YTMUOpenCodePlanZen] ? @"OpenCode Zen" : @"OpenCode Go";
 }
 
-- (void)fetchCallableModelsFresh:(BOOL)fresh
-                      completion:(void (^)(NSArray<NSString *> *_Nullable, NSError *_Nullable))completion {
-    YTMUOpenCodeLoadCatalog([self planBaseURL], fresh, ^(NSArray<NSDictionary *> *models, NSError *error) {
-        NSMutableOrderedSet<NSString *> *ids = [NSMutableOrderedSet orderedSet];
+- (void)fetchModelListWithCompletion:(void (^)(YTMULLMModelList *_Nullable, NSError *_Nullable))completion {
+    NSString *base = [self planBaseURL];
+    NSString *key = YTMUSettingsString(@"translationApiKey_opencode", @"");
+    YTMULLMModelListSource source = !key.length ? YTMULLMModelListSourceOpenCodeCatalog
+        : [[self plan] isEqualToString:YTMUOpenCodePlanZen] ? YTMULLMModelListSourceOpenCodeWorkspace : YTMULLMModelListSourceOpenCodeGo;
+    YTMUOpenCodeCatalogCompletion parse = ^(NSArray<NSDictionary *> *models, NSError *error) {
+        NSMutableArray<YTMULLMModelOption *> *options = [NSMutableArray array];
         for (NSDictionary *entry in models) {
-            if (YTMUOpenCodeIsCallableChatModel(entry)) [ids addObject:entry[@"id"]];
+            if (!YTMUOpenCodeIsCallableChatModel(entry)) continue;
+            YTMULLMModelOption *option = YTMULLMModelOptionFromCatalogEntry(entry);
+            if (option) [options addObject:option];
         }
-        NSArray *sorted = [ids.array sortedArrayUsingSelector:@selector(caseInsensitiveCompare:)];
-        dispatch_async(dispatch_get_main_queue(), ^{ completion(models ? sorted : nil, error); });
-    });
+        YTMULLMModelList *list = models ? [[YTMULLMModelList alloc] initWithModels:options source:source] : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(list, list ? nil : error); });
+    };
+    // Without a key this is the routing catalog anyway: refresh it.
+    if (!key.length) YTMUOpenCodeLoadCatalog(base, YES, parse);
+    else YTMUOpenCodeRequestCatalog(base, key, parse);
 }
 
 - (BOOL)isPlainModel:(NSString *)model base:(NSString *)base {

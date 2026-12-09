@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "Viskas";
 "CACHE_CLEARED_COUNT_FORMAT" = "Pašalinta išsaugotų įrašų: %lu.";
 "CACHE_CLEARED_SONG_FORMAT" = "Pašalinta šios dainos išsaugotų įrašų: %lu. Ieškoma iš naujo.";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "Prieinami modeliai";
+"MODEL_LIST_CURRENT_HEADER" = "Dabartinis modelis";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "Jo nėra tarp toliau esančių prieinamų modelių. Jis lieka pasirinktas, kol pasirinksite kitą, tačiau užklausos jam gali nepavykti.";
+"MODEL_LIST_PRICE_FREE" = "Nemokamai";
+"MODEL_LIST_PRICE_UNIT" = "Kainos JAV doleriais už milijoną žetonų: įvestis / išvestis.";
+"MODEL_LIST_NO_PRICES" = "Šio teikėjo modelių sąraše kainų nėra.";
+"MODEL_LIST_API_KEY" = "Modeliai, kuriuos gali naudoti šis API raktas.";
+"MODEL_LIST_SERVER" = "Modeliai, kuriuos šis serveris pateikia jūsų API raktui.";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "Tik modeliai, įjungti jūsų darbo sričiai OpenCode konsolėje.";
+"MODEL_LIST_OPENCODE_GO" = "Visi Go plano modeliai. Go kiekvieną užklausą įskaičiuoja į naudojimo limitus pagal šias kainas.";
+"MODEL_LIST_OPENCODE_NO_KEY" = "Visi OpenCode siūlomi modeliai. Įveskite API raktą, kad matytumėte tik jūsų darbo sričiai įjungtus.";

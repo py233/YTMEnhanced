@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "全部";
 "CACHE_CLEARED_COUNT_FORMAT" = "已刪除 %lu 筆紀錄。";
 "CACHE_CLEARED_SONG_FORMAT" = "已刪除這首歌的 %lu 筆紀錄，正在重新搜尋。";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "可用模型";
+"MODEL_LIST_CURRENT_HEADER" = "目前模型";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "不在下方的可用模型中。在你選擇其他模型之前會保持選取，但對它的請求可能會失敗。";
+"MODEL_LIST_PRICE_FREE" = "免費";
+"MODEL_LIST_PRICE_UNIT" = "價格單位為美元 / 百萬 token：輸入 / 輸出。";
+"MODEL_LIST_NO_PRICES" = "此服務商的模型列表不含價格。";
+"MODEL_LIST_API_KEY" = "此 API 金鑰可用的模型。";
+"MODEL_LIST_SERVER" = "此伺服器為你的 API 金鑰列出的模型。";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "僅顯示你的工作區在 OpenCode 主控台中已啟用的模型。";
+"MODEL_LIST_OPENCODE_GO" = "Go 方案中的所有模型。Go 依這些價格將每次請求計入用量額度。";
+"MODEL_LIST_OPENCODE_NO_KEY" = "OpenCode 提供的所有模型。填入 API 金鑰後，只列出你的工作區已啟用的模型。";

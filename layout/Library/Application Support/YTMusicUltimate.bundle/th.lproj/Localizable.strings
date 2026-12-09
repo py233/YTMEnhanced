@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "ทั้งหมด";
 "CACHE_CLEARED_COUNT_FORMAT" = "ลบรายการที่บันทึกไว้ %lu รายการแล้ว";
 "CACHE_CLEARED_SONG_FORMAT" = "ลบรายการที่บันทึกไว้ของเพลงนี้ %lu รายการแล้ว กำลังค้นหาใหม่";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "โมเดลที่ใช้ได้";
+"MODEL_LIST_CURRENT_HEADER" = "โมเดลปัจจุบัน";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "ไม่อยู่ในรายการโมเดลที่ใช้ได้ด้านล่าง โมเดลนี้จะยังถูกเลือกไว้จนกว่าคุณจะเลือกโมเดลอื่น แต่คำขอไปยังโมเดลนี้อาจล้มเหลว";
+"MODEL_LIST_PRICE_FREE" = "ฟรี";
+"MODEL_LIST_PRICE_UNIT" = "ราคาเป็น USD ต่อหนึ่งล้านโทเค็น: อินพุต / เอาต์พุต";
+"MODEL_LIST_NO_PRICES" = "รายการโมเดลของผู้ให้บริการนี้ไม่มีราคา";
+"MODEL_LIST_API_KEY" = "โมเดลที่คีย์ API นี้ใช้ได้";
+"MODEL_LIST_SERVER" = "โมเดลที่เซิร์ฟเวอร์นี้แสดงสำหรับคีย์ API ของคุณ";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "เฉพาะโมเดลที่เปิดใช้สำหรับเวิร์กสเปซของคุณในคอนโซล OpenCode";
+"MODEL_LIST_OPENCODE_GO" = "ทุกโมเดลในแพ็กเกจ Go โดย Go จะนับแต่ละคำขอเข้ากับขีดจำกัดการใช้งานตามราคาเหล่านี้";
+"MODEL_LIST_OPENCODE_NO_KEY" = "ทุกโมเดลที่ OpenCode มีให้ ป้อนคีย์ API เพื่อแสดงเฉพาะโมเดลที่เปิดใช้สำหรับเวิร์กสเปซของคุณ";

@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "Tümü";
 "CACHE_CLEARED_COUNT_FORMAT" = "%lu kayıtlı giriş silindi.";
 "CACHE_CLEARED_SONG_FORMAT" = "Bu şarkı için %lu kayıtlı giriş silindi. Yeniden aranıyor.";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "Kullanılabilir modeller";
+"MODEL_LIST_CURRENT_HEADER" = "Geçerli model";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "Aşağıdaki kullanılabilir modeller arasında değil. Başka bir model seçene kadar seçili kalır, ancak bu modele yapılan istekler başarısız olabilir.";
+"MODEL_LIST_PRICE_FREE" = "Ücretsiz";
+"MODEL_LIST_PRICE_UNIT" = "Fiyatlar milyon token başına USD’dir: girdi / çıktı.";
+"MODEL_LIST_NO_PRICES" = "Bu sağlayıcının model listesinde fiyat yok.";
+"MODEL_LIST_API_KEY" = "Bu API anahtarının kullanabildiği modeller.";
+"MODEL_LIST_SERVER" = "Bu sunucunun API anahtarın için listelediği modeller.";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "Yalnızca OpenCode konsolunda çalışma alanın için etkinleştirilmiş modeller.";
+"MODEL_LIST_OPENCODE_GO" = "Go planındaki tüm modeller. Go her isteği bu fiyatlarla kullanım limitlerinden düşer.";
+"MODEL_LIST_OPENCODE_NO_KEY" = "OpenCode’un sunduğu tüm modeller. Yalnızca çalışma alanında etkin olanları görmek için API anahtarını gir.";

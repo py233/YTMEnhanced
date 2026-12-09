@@ -259,10 +259,10 @@ YTMU_TEST(OpenCode_freeAndNonChatModels_failClearly_andThePickerLeavesThemOut) {
     YTMU_ASSERT(error.code == YTMUTranslationErrorMissingAPIKey, "missing key: %@", error);
     YTMU_ASSERT_EQ_INT(OCPosts(server).count, 0);
 
-    __block NSArray *models = nil; __block BOOL done = NO;
-    [provider fetchCallableModelsFresh:YES completion:^(NSArray<NSString *> *m, NSError *e) { models = m; done = YES; }];
+    __block YTMULLMModelList *list = nil; __block BOOL done = NO;
+    [provider fetchModelListWithCompletion:^(YTMULLMModelList *l, NSError *e) { list = l; done = YES; }];
     YTMU_ASSERT(YTMUTestWaitUntil(5, ^BOOL{ return done; }), "picker list never came");
-    YTMU_ASSERT(([models isEqualToArray:@[@"claude-x", @"elsewhere-x", @"gem-x", @"gpt-x", @"hy4", @"plain-x"]]), "picker list: %@", models);
+    YTMU_ASSERT(([list.identifiers isEqualToArray:@[@"claude-x", @"elsewhere-x", @"gem-x", @"gpt-x", @"hy4", @"plain-x"]]), "picker list: %@", list.identifiers);
     [server stop];
 }
 

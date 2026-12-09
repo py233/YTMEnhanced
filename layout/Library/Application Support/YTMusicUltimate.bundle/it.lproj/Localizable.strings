@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "Tutto";
 "CACHE_CLEARED_COUNT_FORMAT" = "Rimosse %lu voci salvate.";
 "CACHE_CLEARED_SONG_FORMAT" = "Rimosse %lu voci salvate per questo brano. Nuova ricerca in corso.";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "Modelli disponibili";
+"MODEL_LIST_CURRENT_HEADER" = "Modello attuale";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "Non è tra i modelli disponibili qui sotto. Resta selezionato finché non ne scegli un altro, ma le richieste a questo modello potrebbero non riuscire.";
+"MODEL_LIST_PRICE_FREE" = "Gratis";
+"MODEL_LIST_PRICE_UNIT" = "Prezzi in USD per milione di token: input / output.";
+"MODEL_LIST_NO_PRICES" = "L’elenco dei modelli di questo fornitore non include i prezzi.";
+"MODEL_LIST_API_KEY" = "I modelli che questa chiave API può usare.";
+"MODEL_LIST_SERVER" = "I modelli che questo server elenca per la tua chiave API.";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "Solo i modelli abilitati per il tuo workspace nella console di OpenCode.";
+"MODEL_LIST_OPENCODE_GO" = "Tutti i modelli del piano Go. Go conteggia ogni richiesta nei suoi limiti di utilizzo a questi prezzi.";
+"MODEL_LIST_OPENCODE_NO_KEY" = "Tutti i modelli offerti da OpenCode. Inserisci la tua chiave API per vedere solo quelli abilitati nel tuo workspace.";

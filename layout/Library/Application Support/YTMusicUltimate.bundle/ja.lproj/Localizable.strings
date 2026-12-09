@@ -251,3 +251,15 @@
 "CACHE_CLEAR_ALL" = "すべて";
 "CACHE_CLEARED_COUNT_FORMAT" = "保存データを %lu 件削除しました。";
 "CACHE_CLEARED_SONG_FORMAT" = "この曲の保存データを %lu 件削除しました。もう一度検索しています。";
+
+"MODEL_LIST_AVAILABLE_HEADER" = "利用可能なモデル";
+"MODEL_LIST_CURRENT_HEADER" = "現在のモデル";
+"MODEL_LIST_CURRENT_UNAVAILABLE" = "下の利用可能なモデルには含まれていません。別のモデルを選ぶまで選択されたままですが、このモデルへのリクエストは失敗する可能性があります。";
+"MODEL_LIST_PRICE_FREE" = "無料";
+"MODEL_LIST_PRICE_UNIT" = "価格は 100 万トークンあたりの米ドルです（入力 / 出力）。";
+"MODEL_LIST_NO_PRICES" = "このプロバイダーのモデル一覧には価格が含まれていません。";
+"MODEL_LIST_API_KEY" = "この API キーで使えるモデルです。";
+"MODEL_LIST_SERVER" = "このサーバーが API キーに対して返すモデルです。";
+"MODEL_LIST_OPENCODE_WORKSPACE" = "OpenCode コンソールでワークスペースに対して有効にしたモデルだけを表示しています。";
+"MODEL_LIST_OPENCODE_GO" = "Go プランのすべてのモデルです。Go は各リクエストをこの価格で利用上限に計上します。";
+"MODEL_LIST_OPENCODE_NO_KEY" = "OpenCode が提供するすべてのモデルです。API キーを入力すると、ワークスペースで有効なモデルだけが表示されます。";
