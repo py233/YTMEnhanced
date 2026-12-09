@@ -3,16 +3,19 @@
 <p align="center">A YouTube Music tweak for iPhone and iPad with bilingual lyrics, romaji, and real-time scrobbling.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/iOS-000000?style=flat-square&logo=apple&logoColor=white" alt="iOS">
-  <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square" alt="License: GPL-3.0">
-  <a href="https://t.me/YTMEnhanced"><img src="https://img.shields.io/badge/Telegram-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram"></a>
+  <img src="https://img.shields.io/badge/dynamic/yaml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fpy233%2FYTMEnhanced%2Fmain%2Fcontrol&query=%24.Version&label=version&style=flat-square&color=2ea44f" alt="Version">
+  <img src="https://img.shields.io/badge/iOS%20%7C%20iPadOS-17.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="iOS and iPadOS 17.0+">
+  <img src="https://img.shields.io/badge/YouTube%20Music-9.47.2-FF0000?style=flat-square&logo=youtubemusic&logoColor=white" alt="YouTube Music 9.47.2">
+  <img src="https://img.shields.io/badge/install-sideload%20%C2%B7%20jailbreak-7B42BC?style=flat-square" alt="Install: sideload or jailbreak">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License: GPL-3.0"></a>
+  <a href="https://t.me/YTMEnhanced"><img src="https://img.shields.io/badge/Telegram-%40YTMEnhanced-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram: @YTMEnhanced"></a>
 </p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/py233/YTMEnhanced/main/assets/screenshots/lyrics.jpg"><img src="assets/screenshots/lyrics.jpg" alt="Lyrics" width="100%"></a>
+  <a href="https://raw.githubusercontent.com/py233/YTMEnhanced/main/assets/screenshots/ipad.jpg"><img src="assets/screenshots/ipad.jpg" alt="Lyrics on iPad" width="100%"></a>
 </p>
 <p align="center">
-  <a href="https://raw.githubusercontent.com/py233/YTMEnhanced/main/assets/screenshots/settings.jpg"><img src="assets/screenshots/settings.jpg" alt="Settings" width="100%"></a>
+  <a href="https://raw.githubusercontent.com/py233/YTMEnhanced/main/assets/screenshots/iphone.jpg"><img src="assets/screenshots/iphone.jpg" alt="Lyrics on iPhone" width="100%"></a>
 </p>
 
 ## Features
