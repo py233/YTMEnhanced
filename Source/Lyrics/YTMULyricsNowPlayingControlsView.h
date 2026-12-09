@@ -77,6 +77,9 @@ BOOL YTMULyricsPressAppButton(UIButton *_Nullable source, id _Nullable nowPlayin
 @property (nonatomic, weak, nullable) id transportTarget;
 @property (nonatomic, weak, nullable) YTPlayerViewController *playerViewController;
 @property (nonatomic) BOOL showsVolume;   // default YES
+// The AirPlay row under the player (default YES). The phone layouts show
+// AirPlay among their tool buttons instead.
+@property (nonatomic) BOOL showsRoute;
 
 @property (nonatomic, strong, readonly) YTMULyricsScrubber *progressSlider;
 @property (nonatomic, strong, readonly) UILabel *elapsedLabel;

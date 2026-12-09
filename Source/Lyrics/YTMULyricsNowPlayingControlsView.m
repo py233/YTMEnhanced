@@ -444,13 +444,14 @@ float YTMULyricsMediaVolumeFromSystemNotification(NSDictionary *userInfo) {
 }
 
 - (CGFloat)preferredHeight {
-    return [[self class] preferredHeightShowingVolume:self.showsVolume showingRoute:self.routePickerView != nil];
+    return [[self class] preferredHeightShowingVolume:self.showsVolume showingRoute:self.showsRoute && self.routePickerView != nil];
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
         _showsVolume = YES;
+        _showsRoute = YES;
         _lastSessionVolume = -1.0f;
         _lastSliderVolume = -1.0f;
         _heldVolume = -1.0f;
@@ -596,6 +597,12 @@ float YTMULyricsMediaVolumeFromSystemNotification(NSDictionary *userInfo) {
 - (void)setShowsVolume:(BOOL)showsVolume {
     _showsVolume = showsVolume;
     [self ytmu_updateActivity];
+    [self setNeedsLayout];
+}
+
+- (void)setShowsRoute:(BOOL)showsRoute {
+    if (_showsRoute == showsRoute) return;
+    _showsRoute = showsRoute;
     [self setNeedsLayout];
 }
 
@@ -821,7 +828,11 @@ float YTMULyricsMediaVolumeFromSystemNotification(NSDictionary *userInfo) {
         self.volumeSlider.hidden = YES;
     }
 
-    if (self.routePickerView) {
+    BOOL route = self.routePickerView != nil && self.showsRoute;
+    self.routePickerView.hidden = !route;
+    self.routeNamePickerView.hidden = !route;
+    self.routeLabel.hidden = !route;
+    if (route) {
         y += kRouteGap;
         self.routePickerView.frame = CGRectMake(-4.0, y, kRouteHeight + 4.0, kRouteHeight);
         self.routeLabel.frame = CGRectMake(CGRectGetMaxX(self.routePickerView.frame) + 4.0, y, MAX(40.0, W - kRouteHeight - 8.0), kRouteHeight);
