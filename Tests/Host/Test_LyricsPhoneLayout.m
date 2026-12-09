@@ -1,0 +1,126 @@
+// Where the phone's lyrics panel puts things: upright, a header row, the
+// lyrics, the player and a row of tools at the bottom; on its side, a small
+// wide layout.
+#import <UIKit/UIKit.h>
+#import "YTMUTestKit.h"
+#import "Lyrics/YTMULyricsWideLayout.h"
+#import "Lyrics/YTMULyricsNowPlayingControlsView.h"
+
+static CGFloat PhoneControlsHeight(void) {
+    return [YTMULyricsNowPlayingControlsView preferredHeightShowingVolume:NO showingRoute:NO];
+}
+
+static YTMULyricsWideLayoutSpec *PhoneSpec(CGSize size, UIEdgeInsets safe, YTMULyricsPanelLayoutMode mode, BOOL hidden, BOOL controls) {
+    return [YTMULyricsWideLayoutSpec specForBounds:size safeInsets:safe mode:mode immersive:hidden showsControls:controls
+                                    controlsHeight:PhoneControlsHeight() centeredLyrics:NO];
+}
+
+static BOOL PhoneInside(CGRect r, CGSize size, UIEdgeInsets safe) {
+    return r.origin.x >= safe.left - 0.5 && r.origin.y >= -0.5 &&
+           CGRectGetMaxX(r) <= size.width - safe.right + 0.5 && CGRectGetMaxY(r) <= size.height - safe.bottom + 0.5;
+}
+
+static BOOL PhoneApart(CGRect a, CGRect b) {
+    if (CGRectIsEmpty(a) || CGRectIsEmpty(b)) return YES;
+    return !CGRectIntersectsRect(CGRectInset(a, 0.5, 0.5), CGRectInset(b, 0.5, 0.5));
+}
+
+YTMU_TEST(LyricsPhone_spec_headerLyricsPlayerAndTools_topToBottom) {
+    struct { CGSize size; UIEdgeInsets safe; const char *name; } phones[] = {
+        {{390, 844}, {47, 0, 34, 0}, "iPhone 14"},
+        {{430, 932}, {59, 0, 34, 0}, "iPhone 15 Pro Max"},
+        {{375, 667}, {20, 0, 0, 0}, "iPhone SE"},
+        {{320, 568}, {20, 0, 0, 0}, "iPhone SE (1st)"},
+    };
+    for (size_t i = 0; i < sizeof(phones) / sizeof(phones[0]); i++) {
+        CGSize size = phones[i].size;
+        UIEdgeInsets safe = phones[i].safe;
+        NSString *name = @(phones[i].name);
+        YTMULyricsWideLayoutSpec *spec = PhoneSpec(size, safe, YTMULyricsPanelLayoutModePhone, NO, YES);
+        CGRect pieces[] = {spec.grabberFrame, spec.artworkFrame, spec.titleFrame, spec.artistFrame, spec.menuButtonFrame,
+                           spec.lyricsFrame, spec.attributionFrame, spec.controlsFrame, spec.toolRowFrame, spec.routeButtonFrame};
+        for (size_t p = 0; p < sizeof(pieces) / sizeof(pieces[0]); p++) {
+            YTMU_ASSERT(!CGRectIsEmpty(pieces[p]) && PhoneInside(pieces[p], size, safe), "%@: piece %zu outside the screen: %@", name, p, NSStringFromCGRect(pieces[p]));
+            YTMU_ASSERT(CGRectEqualToRect(CGRectIntegral(pieces[p]), pieces[p]) || p == 2 || p == 3, "%@: piece %zu off whole points: %@", name, p, NSStringFromCGRect(pieces[p]));
+        }
+        YTMU_ASSERT(CGRectGetMinY(spec.grabberFrame) >= safe.top, "%@: grabber under the status bar", name);
+        YTMU_ASSERT(CGRectGetMaxY(spec.grabberFrame) <= CGRectGetMinY(spec.artworkFrame) + 0.5, "%@: grabber above the header", name);
+        YTMU_ASSERT(spec.artworkFrame.size.width == 52 && spec.artworkFrame.size.height == 52, "%@: small square cover", name);
+        YTMU_ASSERT(CGRectGetMinX(spec.titleFrame) > CGRectGetMaxX(spec.artworkFrame) && CGRectGetMaxX(spec.titleFrame) < CGRectGetMinX(spec.menuButtonFrame),
+                    "%@: cover, title, ⋯ in a row", name);
+        YTMU_ASSERT(CGRectGetMinY(spec.lyricsFrame) > CGRectGetMaxY(spec.artworkFrame), "%@: lyrics under the header", name);
+        YTMU_ASSERT(CGRectGetMaxY(spec.lyricsFrame) <= CGRectGetMinY(spec.attributionFrame), "%@: attribution under the lyrics", name);
+        YTMU_ASSERT(CGRectGetMaxY(spec.attributionFrame) <= CGRectGetMinY(spec.controlsFrame), "%@: player under the attribution", name);
+        YTMU_ASSERT(CGRectGetMaxY(spec.controlsFrame) <= CGRectGetMinY(spec.toolRowFrame), "%@: tools under the player", name);
+        YTMU_ASSERT(spec.controlsFrame.size.height == PhoneControlsHeight(), "%@: the player gets its height", name);
+        YTMU_ASSERT(spec.lyricsFrame.size.height >= 250, "%@: room for the lyrics: %.0f", name, spec.lyricsFrame.size.height);
+        YTMU_ASSERT(CGRectGetMaxY(spec.toolRowFrame) >= size.height - safe.bottom - 16, "%@: the row sits at the bottom", name);
+        YTMU_ASSERT(CGRectGetMinX(spec.toolRowFrame) == CGRectGetMinX(spec.lyricsFrame) && CGRectGetMaxX(spec.toolRowFrame) == CGRectGetMaxX(spec.lyricsFrame),
+                    "%@: row as wide as the lyrics", name);
+        // Five buttons: source, size, translation, AirPlay, up next.
+        NSMutableArray<NSValue *> *row = [spec.toolButtonFrames mutableCopy];
+        YTMU_ASSERT_EQ_INT(row.count, YTMULyricsWideToolButtonCount);
+        [row insertObject:@(spec.routeButtonFrame) atIndex:3];
+        for (NSUInteger a = 0; a < row.count; a++) {
+            CGRect frame = row[a].CGRectValue;
+            YTMU_ASSERT(frame.size.width == spec.toolButtonSide && spec.toolButtonSide >= 36, "%@: a thumb-sized button", name);
+            YTMU_ASSERT(CGRectContainsRect(CGRectInset(spec.toolRowFrame, -0.5, -0.5), frame), "%@: button %lu in the row", name, (unsigned long)a);
+            if (a > 0) YTMU_ASSERT(CGRectGetMinX(frame) > CGRectGetMaxX(row[a - 1].CGRectValue) + 8, "%@: buttons %lu and %lu apart", name, (unsigned long)a - 1, (unsigned long)a);
+        }
+        YTMU_ASSERT(CGRectIsEmpty(spec.immersiveButtonFrame), "%@: no lyrics-only toggle", name);
+
+        // Put away: the lyrics reach the bottom, the player stays put to fade.
+        YTMULyricsWideLayoutSpec *away = PhoneSpec(size, safe, YTMULyricsPanelLayoutModePhone, YES, YES);
+        YTMU_ASSERT(CGRectEqualToRect(away.controlsFrame, spec.controlsFrame) && CGRectEqualToRect(away.toolRowFrame, spec.toolRowFrame),
+                    "%@: the player fades where it is", name);
+        YTMU_ASSERT(CGRectGetMinY(away.lyricsFrame) == CGRectGetMinY(spec.lyricsFrame) && away.lyricsFrame.size.width == spec.lyricsFrame.size.width,
+                    "%@: the lyrics keep their top and width (no re-wrap)", name);
+        YTMU_ASSERT(CGRectGetMaxY(away.lyricsFrame) > CGRectGetMaxY(spec.controlsFrame), "%@: and grow down over the player's place", name);
+        YTMU_ASSERT(CGRectGetMaxY(away.attributionFrame) >= CGRectGetMaxY(spec.toolRowFrame) - 0.5, "%@: attribution at the bottom", name);
+
+        // Without the player: the tools alone at the bottom.
+        YTMULyricsWideLayoutSpec *bare = PhoneSpec(size, safe, YTMULyricsPanelLayoutModePhone, NO, NO);
+        YTMU_ASSERT(CGRectIsEmpty(bare.controlsFrame) && CGRectEqualToRect(bare.toolRowFrame, spec.toolRowFrame), "%@: no player, same row", name);
+        YTMU_ASSERT(CGRectGetMaxY(bare.attributionFrame) <= CGRectGetMinY(bare.toolRowFrame) && bare.lyricsFrame.size.height > spec.lyricsFrame.size.height,
+                    "%@: lyrics take the player's room", name);
+    }
+}
+
+YTMU_TEST(LyricsPhone_spec_onItsSide_coverLeft_lyricsRight_toolsAtTheEdge) {
+    struct { CGSize size; UIEdgeInsets safe; const char *name; } phones[] = {
+        {{844, 390}, {0, 47, 21, 47}, "iPhone 14"},
+        {{932, 430}, {0, 59, 21, 59}, "iPhone 15 Pro Max"},
+        {{667, 375}, {0, 0, 0, 0}, "iPhone SE"},
+        {{568, 320}, {0, 0, 0, 0}, "iPhone SE (1st)"},
+    };
+    for (size_t i = 0; i < sizeof(phones) / sizeof(phones[0]); i++) {
+        CGSize size = phones[i].size;
+        UIEdgeInsets safe = phones[i].safe;
+        NSString *name = @(phones[i].name);
+        YTMULyricsWideLayoutSpec *spec = PhoneSpec(size, safe, YTMULyricsPanelLayoutModePhoneWide, NO, YES);
+        CGRect pieces[] = {spec.artworkFrame, spec.titleFrame, spec.menuButtonFrame, spec.controlsFrame, spec.lyricsFrame, spec.attributionFrame,
+                           spec.immersiveButtonFrame, spec.routeButtonFrame};
+        for (size_t p = 0; p < sizeof(pieces) / sizeof(pieces[0]); p++) {
+            YTMU_ASSERT(!CGRectIsEmpty(pieces[p]) && PhoneInside(pieces[p], size, safe), "%@: piece %zu outside the safe area: %@", name, p, NSStringFromCGRect(pieces[p]));
+        }
+        YTMU_ASSERT(spec.artworkFrame.size.width >= 72, "%@: a cover: %.0f", name, spec.artworkFrame.size.width);
+        YTMU_ASSERT(CGRectGetMaxY(spec.artworkFrame) < CGRectGetMinY(spec.titleFrame) && CGRectGetMaxY(spec.titleFrame) <= CGRectGetMinY(spec.controlsFrame),
+                    "%@: cover, title, player down the left", name);
+        YTMU_ASSERT(CGRectGetMaxX(spec.controlsFrame) < CGRectGetMinX(spec.lyricsFrame), "%@: lyrics right of the player", name);
+        YTMU_ASSERT(spec.lyricsFrame.size.width >= 200, "%@: lyrics column %.0f wide", name, spec.lyricsFrame.size.width);
+        NSMutableArray<NSValue *> *tools = [spec.toolButtonFrames mutableCopy];
+        [tools insertObject:@(spec.routeButtonFrame) atIndex:3];
+        [tools addObject:@(spec.immersiveButtonFrame)];
+        for (NSUInteger a = 0; a < tools.count; a++) {
+            CGRect frame = tools[a].CGRectValue;
+            YTMU_ASSERT(PhoneInside(frame, size, safe), "%@: tool %lu outside", name, (unsigned long)a);
+            YTMU_ASSERT(CGRectGetMinX(frame) >= CGRectGetMaxX(spec.lyricsFrame), "%@: tool %lu over the lyrics", name, (unsigned long)a);
+            for (NSUInteger b = a + 1; b < tools.count; b++) {
+                YTMU_ASSERT(PhoneApart(frame, tools[b].CGRectValue), "%@: tools %lu and %lu overlap", name, (unsigned long)a, (unsigned long)b);
+            }
+        }
+        YTMULyricsWideLayoutSpec *only = PhoneSpec(size, safe, YTMULyricsPanelLayoutModePhoneWide, YES, YES);
+        YTMU_ASSERT(CGRectIsEmpty(only.controlsFrame) && only.artworkFrame.size.width < 60, "%@: lyrics only shrinks the cover to a header", name);
+        YTMU_ASSERT(PhoneInside(only.lyricsFrame, size, safe) && only.lyricsFrame.size.height >= 180, "%@: and the lyrics take the page", name);
+    }
+}
