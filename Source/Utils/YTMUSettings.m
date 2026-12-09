@@ -160,7 +160,6 @@ NSDictionary<NSString *, id> *YTMUSettingsBuiltInDefaults(void) {
             @"bilingualLyrics": @NO,
             @"lyricsTranslationEnabled": @NO,
             @"lyricsPreferredSource": @"auto",
-            @"lyricsShowInexact": @YES,
             @"lyricsRomanization": @YES,
             @"lyricsConvertChinese": @"disabled",
             @"lyricsShowTimeCodes": @NO,

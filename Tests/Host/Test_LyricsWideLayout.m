@@ -1230,7 +1230,7 @@ YTMU_TEST(LyricsWide_panel_dragToClose_followsTheFinger_springsBackOrCloses) {
 YTMU_TEST(LyricsWide_panelSettings_doNotMakeTheManagerFetchAgain) {
     YTMUTestFakeLyricsProvider *provider = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"P1"];
     provider.result = YTMUTestSyncedResult(@"P1", @"Layout Song", @"Artist", 8);
-    WideSettings(@{@"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES, @"translationProvider": @"google-translate"});
+    WideSettings(@{@"lyricsPreferredSource": @"auto", @"translationProvider": @"google-translate"});
     YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
     [manager clearCurrent];
     [manager setValue:@[provider] forKey:@"providers"];
@@ -1270,7 +1270,7 @@ YTMU_TEST(LyricsWide_translationToggle_reusesTheLyricsOnScreen) {
     };
     id savedProviders = [[YTMUTranslator sharedTranslator] valueForKey:@"providers"];
     [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
-    WideSettings(@{@"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES, @"translationProvider": @"fake",
+    WideSettings(@{@"lyricsPreferredSource": @"auto", @"translationProvider": @"fake",
                    @"translationTargetLang": @"zh-Hans"});
     YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
     [manager clearCurrent];

@@ -238,7 +238,7 @@ YTMU_TEST(Pipeline_repassHit_isCachedUnderOriginalKey) {
     [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
     [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
-                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES,
+                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto",
                           @"translationProvider": @"fake", @"translationDebugLogs": @NO});
     YTMULyricsManager *m = [YTMULyricsManager sharedManager];
     [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];

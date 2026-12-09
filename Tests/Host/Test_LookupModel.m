@@ -336,7 +336,7 @@ YTMU_TEST(ClearCache_translations_oneSong_orOnlyTheFailures) {
 
 YTMU_TEST(ClearCache_thisSong_forgetsItAndLooksItUpAgain) {
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
-                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES,
+                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto",
                           @"translationProvider": @"google-translate", @"translationDebugLogs": @NO});
     YTMUTestFakeLyricsProvider *provider = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"LMForget"];
     provider.result = YTMUTestSyncedResult(@"LMForget", @"Song", @"Artist", 6);

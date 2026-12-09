@@ -16,7 +16,7 @@ static YTMULyricsManager *ManagerWithProviders(NSArray *providers, NSDictionary 
         @"lyricsTranslationEnabled": @NO,
         @"lyricsRomanization": @NO,
         @"lyricsPreferredSource": @"auto",
-        @"lyricsShowInexact": @YES,
+       
         @"translationProvider": @"google-translate",   // no LLM → no normalize re-pass
         @"translationDebugLogs": @NO,
     } mutableCopy];

@@ -131,7 +131,6 @@
 "LYRICS_CHINESE_S2T" = "من المبسطة إلى التقليدية";
 "LYRICS_CHINESE_T2S" = "من التقليدية إلى المبسطة";
 "LYRICS_ROMANIZATION" = "كتابة لاتينية";
-"LYRICS_SHOW_INEXACT" = "عرض المطابقات غير الدقيقة";
 "TRANSLATION_DEBUG_LOGS" = "سجلات التصحيح";
 "TRANSLATION_DEBUG_LOGS_DESC" = "يطبع تشخيصات YTMULyrics و YTMUTranslation إلى سجلات الجهاز";
 "LYRICS_PANEL_TITLE" = "كلمات الأغنية";

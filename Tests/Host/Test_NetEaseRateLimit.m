@@ -105,7 +105,7 @@ YTMU_TEST(NetEase_sameKeywords_areAskedOnce) {
 // NetEase files a song without words under a stock "纯音乐，请欣赏" lyric. That
 // means "no lyrics": it must not be shown, nor accepted for another song.
 YTMU_TEST(NetEase_instrumentalNotice_isNoLyrics) {
-    YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"lyricsShowInexact": @YES});
+    YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES});
     NSString *search = @"{\"code\":200,\"result\":{\"songs\":[{\"id\":42,\"name\":\"朝焼けの曲\","
                        "\"artists\":[{\"id\":1,\"name\":\"ソラミネ\"}],\"duration\":240000}]}}";
     YTMUTestHTTPServer *server = [YTMUTestHTTPServer start];
@@ -134,7 +134,7 @@ YTMU_TEST(NetEase_instrumentalNotice_isNoLyrics) {
 // either: Inlet's ひるのおと showed two credit lines as synced lyrics while
 // LRCLIB had the words. A song's own lines with a credit on top keep the words.
 YTMU_TEST(NetEase_creditLinesOnly_isNoLyrics) {
-    YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"lyricsShowInexact": @YES});
+    YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES});
     NSString *search = @"{\"code\":200,\"result\":{\"songs\":[{\"id\":43,\"name\":\"ひるのおと\","
                        "\"artists\":[{\"id\":1,\"name\":\"ソラミネ\"}],\"duration\":240000}]}}";
     __block NSString *lyric = @"[00:00.00] 母带工程师 : 某人\\n[00:01.00] 混音工程师 : 某人\\n[00:02.00] 吉他手 : 某人\\n";
@@ -204,7 +204,7 @@ static NSString *HeaderValue(YTMUTestHTTPRequest *request, NSString *name) {
 // the ones NetEase sets in its answers. The only Cookie header is the client
 // fields the eapi `header` repeats, as api-enhanced sends them.
 YTMU_TEST(NetEase_requests_carryNoGuestOrCookies) {
-    YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"lyricsShowInexact": @YES});
+    YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES});
     NSString *search = @"{\"code\":200,\"result\":{\"songs\":[{\"id\":42,\"name\":\"朝焼けの曲\","
                        "\"artists\":[{\"id\":1,\"name\":\"ソラミネ\"}],\"duration\":240000}]}}";
     YTMUTestHTTPServer *server = [YTMUTestHTTPServer start];

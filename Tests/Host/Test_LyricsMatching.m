@@ -24,7 +24,7 @@
 
 static YTMULyricsManager *MatchingManager(NSArray *providers) {
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
-                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES,
+                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto",
                           @"translationProvider": @"google-translate", @"translationDebugLogs": @NO});
     YTMULyricsManager *m = [YTMULyricsManager sharedManager];
     [m clearCurrent];
@@ -113,7 +113,7 @@ YTMU_TEST(Matching_videoKeyedLyrics_surviveARefreshWithABetterTitle) {
 
 YTMU_TEST(NetEase_aliasesCount_andInstrumentalVersionsAreSkipped) {
     YTMUNetEaseProvider *p = [[YTMUNetEaseProvider alloc] init];
-    YTMUTestSetSettings(@{@"lyricsShowInexact": @YES});
+    YTMUTestSetSettings(@{});
     YTMULyricsSearchInfo *info = YTMUTestInfo(@"ne-alias", @"帰郷", @"kawakaze");
     info.duration = 200;
     NSArray *songs = @[
@@ -301,7 +301,7 @@ static YTMULyricsManager *LocalizedManager(YTMUTestFakeLyricsProvider *provider,
     [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
     [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
-                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES,
+                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto",
                           @"translationProvider": @"fake", @"translationDebugLogs": @NO});
     [YTMUInnerTubeDescriptionFetcher sharedFetcher].musicEndpointBaseURL = server.baseURL;
     YTMULyricsManager *m = [YTMULyricsManager sharedManager];
@@ -499,7 +499,7 @@ YTMU_TEST(Matching_repass_keepsThePlayersArtist) {
     [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
     [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
-                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES,
+                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto",
                           @"translationProvider": @"fake", @"translationDebugLogs": @NO});
     [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];
     [m refreshWithInfo:info];
@@ -527,7 +527,7 @@ YTMU_TEST(Matching_repass_syncedShortTitleBeatsPlainDescription) {
     [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
     [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
-                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES,
+                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto",
                           @"translationProvider": @"fake", @"translationDebugLogs": @NO});
     [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];
     [m refreshWithInfo:info];
@@ -567,7 +567,7 @@ YTMU_TEST(Matching_repass_liveTakeDoesNotReplaceTheSong) {
     [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
     [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
-                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto", @"lyricsShowInexact": @YES,
+                          @"lyricsRomanization": @NO, @"lyricsPreferredSource": @"auto",
                           @"translationProvider": @"fake", @"translationDebugLogs": @NO});
     [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];
     [m refreshWithInfo:info];

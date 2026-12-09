@@ -131,7 +131,6 @@
 "LYRICS_CHINESE_S2T" = "จีนตัวย่อเป็นตัวเต็ม";
 "LYRICS_CHINESE_T2S" = "จีนตัวเต็มเป็นตัวย่อ";
 "LYRICS_ROMANIZATION" = "อักษรโรมัน";
-"LYRICS_SHOW_INEXACT" = "แสดงผลลัพธ์ที่ตรงไม่ตรงเป๊ะ";
 "TRANSLATION_DEBUG_LOGS" = "บันทึกการดีบัก";
 "TRANSLATION_DEBUG_LOGS_DESC" = "บันทึกข้อมูลการวินิจฉัย YTMULyrics และ YTMUTranslation ลงในบันทึกของอุปกรณ์";
 "LYRICS_PANEL_TITLE" = "เนื้อเพลง";

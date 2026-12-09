@@ -44,6 +44,17 @@
 
 @end
 
+typedef NS_ENUM(NSInteger, YTMUTranslationSettingsSection) {
+    YTMUTranslationSectionBilingual,        // the bilingual lyrics switch
+    YTMUTranslationSectionDisplay,          // empty-line symbol, Chinese conversion
+    YTMUTranslationSectionProvider,         // provider, target language
+    YTMUTranslationSectionProviderConfig,   // its key, base URL, model, test
+    YTMUTranslationSectionLookup,           // the lyrics lookup's AI
+    YTMUTranslationSectionDebug,
+    YTMUTranslationSectionClearCache,
+    YTMUTranslationSectionCount
+};
+
 @implementation TranslationSettingsController
 
 - (void)viewDidLoad {
@@ -366,27 +377,26 @@
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 8;
+    return YTMUTranslationSectionCount;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    return section == 5 ? LOC(@"LYRICS_LOOKUP_FOOTER") : nil;
+    return section == YTMUTranslationSectionLookup ? LOC(@"LYRICS_LOOKUP_FOOTER") : nil;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 1;
-    if (section == 1) return 2;
-    if (section == 2) return 1;
-    if (section == 3) return 2;
-    if (section == 4) return [self providerConfigRows].count;
-    if (section == 5) return [self lookupRows].count;
-    if (section == 6) return 1;
-    if (section == 7) return 1;
+    if (section == YTMUTranslationSectionBilingual) return 1;
+    if (section == YTMUTranslationSectionDisplay) return 2;
+    if (section == YTMUTranslationSectionProvider) return 2;
+    if (section == YTMUTranslationSectionProviderConfig) return [self providerConfigRows].count;
+    if (section == YTMUTranslationSectionLookup) return [self lookupRows].count;
+    if (section == YTMUTranslationSectionDebug) return 1;
+    if (section == YTMUTranslationSectionClearCache) return 1;
     return 0;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == 0) {
+    if (indexPath.section == YTMUTranslationSectionBilingual) {
         return [self switchCellWithTitle:LOC(@"BILINGUAL_LYRICS")
                                   detail:LOC(@"BILINGUAL_LYRICS_DESC")
                                      key:@"lyricsTranslationEnabled"
@@ -394,7 +404,7 @@
                                   action:@selector(toggleTranslation:)];
     }
 
-    if (indexPath.section == 1) {
+    if (indexPath.section == YTMUTranslationSectionDisplay) {
         if (indexPath.row == 0) {
             NSString *key = [self stringSetting:@"lyricsDefaultText" fallback:@"♪"];
             return [self choiceCellWithTitle:LOC(@"LYRICS_DEFAULT_TEXT") detail:[self titleForKey:key inOptions:[self defaultTextOptions] fallback:key]];
@@ -403,11 +413,7 @@
         return [self choiceCellWithTitle:LOC(@"LYRICS_CHINESE_CONVERSION") detail:[self titleForKey:key inOptions:[self chineseConversionOptions] fallback:key]];
     }
 
-    if (indexPath.section == 2) {
-        return [self switchCellWithTitle:LOC(@"LYRICS_SHOW_INEXACT") detail:@"" key:@"lyricsShowInexact" fallback:YES action:@selector(toggleSwitch:)];
-    }
-
-    if (indexPath.section == 3) {
+    if (indexPath.section == YTMUTranslationSectionProvider) {
         if (indexPath.row == 0) {
             NSString *provider = [self currentProvider];
             return [self choiceCellWithTitle:LOC(@"TRANSLATION_PROVIDER") detail:[self titleForKey:provider inOptions:[self translationProviderOptions] fallback:provider]];
@@ -416,8 +422,8 @@
         return [self choiceCellWithTitle:LOC(@"TRANSLATION_TARGET_LANG") detail:[self languageTitleForCode:language]];
     }
 
-    if (indexPath.section == 4 || indexPath.section == 5) {
-        NSArray *rows = indexPath.section == 4 ? [self providerConfigRows] : [self lookupRows];
+    if (indexPath.section == YTMUTranslationSectionProviderConfig || indexPath.section == YTMUTranslationSectionLookup) {
+        NSArray *rows = indexPath.section == YTMUTranslationSectionProviderConfig ? [self providerConfigRows] : [self lookupRows];
         NSDictionary *row = rows[indexPath.row];
         if ([row[@"type"] isEqualToString:@"lookupProvider"]) {
             return [self choiceCellWithTitle:LOC(@"LYRICS_LOOKUP_MODEL") detail:[self lookupProviderTitle]];
@@ -467,7 +473,7 @@
         return cell;
     }
 
-    if (indexPath.section == 6) {
+    if (indexPath.section == YTMUTranslationSectionDebug) {
         return [self switchCellWithTitle:LOC(@"TRANSLATION_DEBUG_LOGS") detail:LOC(@"TRANSLATION_DEBUG_LOGS_DESC") key:@"translationDebugLogs" fallback:NO action:@selector(toggleSwitch:)];
     }
 
@@ -480,24 +486,24 @@
 }
 
 - (BOOL)tableView:(UITableView *)tableView shouldHighlightRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == 4 || indexPath.section == 5) {
-        NSArray *rows = indexPath.section == 4 ? [self providerConfigRows] : [self lookupRows];
+    if (indexPath.section == YTMUTranslationSectionProviderConfig || indexPath.section == YTMUTranslationSectionLookup) {
+        NSArray *rows = indexPath.section == YTMUTranslationSectionProviderConfig ? [self providerConfigRows] : [self lookupRows];
         if (indexPath.row >= (NSInteger)rows.count) return NO;
         NSString *type = rows[indexPath.row][@"type"];
         return [@[@"model", @"test", @"plan", @"lookupProvider", @"lookupTest"] containsObject:type ?: @""];
     }
-    return indexPath.section == 1 || indexPath.section == 3 || indexPath.section == 7;
+    return indexPath.section == YTMUTranslationSectionDisplay || indexPath.section == YTMUTranslationSectionProvider || indexPath.section == YTMUTranslationSectionClearCache;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == 1) {
-        if (indexPath.row == 0) [self showOptionPickerWithTitle:LOC(@"LYRICS_DEFAULT_TEXT") key:@"lyricsDefaultText" options:[self defaultTextOptions] reloadSections:[NSIndexSet indexSetWithIndex:1]];
-        else [self showOptionPickerWithTitle:LOC(@"LYRICS_CHINESE_CONVERSION") key:@"lyricsConvertChinese" options:[self chineseConversionOptions] reloadSections:[NSIndexSet indexSetWithIndex:1]];
-    } else if (indexPath.section == 3 && indexPath.row == 0) {
+    if (indexPath.section == YTMUTranslationSectionDisplay) {
+        if (indexPath.row == 0) [self showOptionPickerWithTitle:LOC(@"LYRICS_DEFAULT_TEXT") key:@"lyricsDefaultText" options:[self defaultTextOptions] reloadSections:[NSIndexSet indexSetWithIndex:YTMUTranslationSectionDisplay]];
+        else [self showOptionPickerWithTitle:LOC(@"LYRICS_CHINESE_CONVERSION") key:@"lyricsConvertChinese" options:[self chineseConversionOptions] reloadSections:[NSIndexSet indexSetWithIndex:YTMUTranslationSectionDisplay]];
+    } else if (indexPath.section == YTMUTranslationSectionProvider && indexPath.row == 0) {
         [self showProviderPicker];
-    } else if (indexPath.section == 3 && indexPath.row == 1) {
+    } else if (indexPath.section == YTMUTranslationSectionProvider && indexPath.row == 1) {
         [self showLanguagePicker];
-    } else if (indexPath.section == 4) {
+    } else if (indexPath.section == YTMUTranslationSectionProviderConfig) {
         NSArray *rows = [self providerConfigRows];
         if (indexPath.row < (NSInteger)rows.count) {
             NSString *type = rows[indexPath.row][@"type"];
@@ -509,10 +515,10 @@
                 [self showOptionPickerWithTitle:rows[indexPath.row][@"title"]
                                             key:rows[indexPath.row][@"key"]
                                         options:[self openCodePlanOptions]
-                                 reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(4, 2)]];
+                                 reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(YTMUTranslationSectionProviderConfig, 2)]];
             }
         }
-    } else if (indexPath.section == 5) {
+    } else if (indexPath.section == YTMUTranslationSectionLookup) {
         NSArray *rows = [self lookupRows];
         if (indexPath.row < (NSInteger)rows.count) {
             NSString *type = rows[indexPath.row][@"type"];
@@ -520,19 +526,19 @@
                 [self showOptionPickerWithTitle:LOC(@"LYRICS_LOOKUP_MODEL")
                                             key:@"lyricsLookupProvider"
                                         options:[self lookupProviderOptions]
-                                 reloadSections:[NSIndexSet indexSetWithIndex:5]];
+                                 reloadSections:[NSIndexSet indexSetWithIndex:YTMUTranslationSectionLookup]];
             } else if ([type isEqualToString:@"model"]) {
                 [self showModelPickerForRow:rows[indexPath.row] atIndexPath:indexPath];
             } else if ([type isEqualToString:@"plan"]) {
                 [self showOptionPickerWithTitle:rows[indexPath.row][@"title"]
                                             key:rows[indexPath.row][@"key"]
                                         options:[self openCodePlanOptions]
-                                 reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(4, 2)]];
+                                 reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(YTMUTranslationSectionProviderConfig, 2)]];
             } else if ([type isEqualToString:@"lookupTest"]) {
                 [self runModelTestAtIndexPath:indexPath];
             }
         }
-    } else if (indexPath.section == 7) {
+    } else if (indexPath.section == YTMUTranslationSectionClearCache) {
         [self clearCaches];
     }
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
@@ -591,7 +597,7 @@
     NSMutableDictionary *values = [NSMutableDictionary dictionaryWithObject:provider forKey:@"translationProvider"];
     if (![nextLookup isEqualToString:lookup]) values[@"lyricsLookupProvider"] = nextLookup;
     [self setSettings:values notificationKey:@"translationProvider"];
-    [self.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(3, 3)] withRowAnimation:UITableViewRowAnimationAutomatic];
+    [self.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(YTMUTranslationSectionProvider, 3)] withRowAnimation:UITableViewRowAnimationAutomatic];
 }
 
 - (void)showLanguagePicker {
@@ -601,7 +607,7 @@
     controller.selectedCode = [self stringSetting:@"translationTargetLang" fallback:@"auto"];
     controller.selectionHandler = ^(NSString *code) {
         [self setSetting:code forKey:@"translationTargetLang"];
-        [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:1 inSection:3]] withRowAnimation:UITableViewRowAnimationAutomatic];
+        [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:1 inSection:YTMUTranslationSectionProvider]] withRowAnimation:UITableViewRowAnimationAutomatic];
     };
     [self.navigationController pushViewController:controller animated:YES];
 }
@@ -619,7 +625,7 @@
     NSString *fallback = row[@"fallback"];
     // A lookup model left empty follows that provider's translation model.
     NSString *stored = [row[@"emptyIsFallback"] boolValue] ? @"" : fallback;
-    NSIndexSet *sections = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(4, 2)];
+    NSIndexSet *sections = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(YTMUTranslationSectionProviderConfig, 2)];
 
     // Spinner on the cell while fetching.
     UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:indexPath];
@@ -682,7 +688,7 @@
         typeof(self) s = weakSelf;
         NSString *value = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         [s setSetting:(value.length ? value : stored) forKey:modelKey];
-        [s.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(4, 2)] withRowAnimation:UITableViewRowAnimationAutomatic];
+        [s.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(YTMUTranslationSectionProviderConfig, 2)] withRowAnimation:UITableViewRowAnimationAutomatic];
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:LOC(@"CANCEL") style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -698,7 +704,7 @@
 // user discovers them mid-song.
 - (void)runModelTestAtIndexPath:(NSIndexPath *)indexPath {
     YTMUTranslator *translator = [YTMUTranslator sharedTranslator];
-    BOOL lookup = indexPath.section == 5;
+    BOOL lookup = indexPath.section == YTMUTranslationSectionLookup;
     id<YTMULLMCompletionProvider> llm = lookup ? [translator lyricsLookupLLMProvider] : [translator currentLLMCompletionProvider];
     NSString *label = lookup ? YTMULLMModelIdentity(llm) : [translator currentProviderName];
     if (!label.length) label = lookup ? [translator lyricsLookupProviderName] : [translator currentProviderName];
@@ -788,7 +794,7 @@
         [weakSelf clearEverything];
     }]];
     [sheet addAction:[UIAlertAction actionWithTitle:LOC(@"CANCEL") style:UIAlertActionStyleCancel handler:nil]];
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:7]];
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:YTMUTranslationSectionClearCache]];
     sheet.popoverPresentationController.sourceView = cell ?: self.view;
     sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : CGRectMake(self.view.bounds.size.width / 2.0, self.view.bounds.size.height / 2.0, 1, 1);
     [self presentViewController:sheet animated:YES completion:nil];
@@ -799,7 +805,7 @@
 }
 
 - (void)setClearCacheBusy:(BOOL)busy {
-    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:7]];
+    UITableViewCell *cell = [self.tableView cellForRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:YTMUTranslationSectionClearCache]];
     if (!busy) { cell.accessoryView = nil; return; }
     UIActivityIndicatorView *spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     [spinner startAnimating];

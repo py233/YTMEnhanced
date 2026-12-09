@@ -131,7 +131,6 @@
 "LYRICS_CHINESE_S2T" = "Giản thể sang Phồn thể";
 "LYRICS_CHINESE_T2S" = "Phồn thể sang Giản thể";
 "LYRICS_ROMANIZATION" = "Phiên âm Latin";
-"LYRICS_SHOW_INEXACT" = "Hiển thị kết quả khớp gần đúng";
 "TRANSLATION_DEBUG_LOGS" = "Nhật ký gỡ lỗi";
 "TRANSLATION_DEBUG_LOGS_DESC" = "Ghi thông tin chẩn đoán YTMULyrics và YTMUTranslation vào nhật ký thiết bị";
 "LYRICS_PANEL_TITLE" = "Lời bài hát";

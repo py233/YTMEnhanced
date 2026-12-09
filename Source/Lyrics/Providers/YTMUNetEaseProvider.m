@@ -41,7 +41,8 @@ static BOOL YTMUNetEaseLyricsAreNoLyricsNotice(NSString *plainLyrics) {
 // --- Candidate scoring -------------------------------------------------
 // Each NetEase search hit is scored against the search info and then has to
 // clear one of two gates: "strict" (confident, surfaced as an exact match)
-// or "inexact" (surfaced only when the user allows inexact lyrics). These
+// or "inexact" (a looser fallback after every strict one, marked inexact so
+// the manager scores it lower and lets the AI re-pass look again). These
 // were tuned by hand against real doujin / vocaloid / K-pop collisions; the
 // fixture in Tests/Host/Test_NetEaseRanking.m pins the resulting order, so
 // change a number here and that test will tell you what moved.
@@ -805,8 +806,6 @@ static NSString *YTMUNetEaseURIComponent(NSString *value) {
 }
 
 - (BOOL)isAllowedInexactRankedSong:(NSDictionary *)item hasComparableDuration:(BOOL)hasDuration hasArtistNames:(BOOL)hasArtists {
-    if (!YTMULyricsSettingsBool(@"lyricsShowInexact", YES)) return NO;
-
     CGFloat titleScore = [item[@"titleScore"] doubleValue];
     CGFloat artistScore = [item[@"artistScore"] doubleValue];
     NSTimeInterval durationDelta = [item[@"durationDelta"] doubleValue];

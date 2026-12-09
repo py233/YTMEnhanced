@@ -131,7 +131,6 @@
 "LYRICS_CHINESE_S2T" = "Iš supaprastintų į tradicinius";
 "LYRICS_CHINESE_T2S" = "Iš tradicinių į supaprastintus";
 "LYRICS_ROMANIZATION" = "Romanizacija";
-"LYRICS_SHOW_INEXACT" = "Rodyti netikslius atitikmenis";
 "TRANSLATION_DEBUG_LOGS" = "Derinimo žurnalai";
 "TRANSLATION_DEBUG_LOGS_DESC" = "Į įrenginio žurnalus įrašo YTMULyrics ir YTMUTranslation diagnostiką";
 "LYRICS_PANEL_TITLE" = "Dainos žodžiai";

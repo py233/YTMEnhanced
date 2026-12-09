@@ -131,7 +131,6 @@
 "LYRICS_CHINESE_S2T" = "Упрощённое в традиционное";
 "LYRICS_CHINESE_T2S" = "Традиционное в упрощённое";
 "LYRICS_ROMANIZATION" = "Романизация";
-"LYRICS_SHOW_INEXACT" = "Показывать неточные совпадения";
 "TRANSLATION_DEBUG_LOGS" = "Журналы отладки";
 "TRANSLATION_DEBUG_LOGS_DESC" = "Выводит диагностику YTMULyrics и YTMUTranslation в системные журналы устройства";
 "LYRICS_PANEL_TITLE" = "Текст песни";

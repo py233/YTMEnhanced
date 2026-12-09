@@ -131,7 +131,6 @@
 "LYRICS_CHINESE_S2T" = "Basitleştirilmişten Geleneksele";
 "LYRICS_CHINESE_T2S" = "Gelenekselden Basitleştirilmişe";
 "LYRICS_ROMANIZATION" = "Latinleştirme";
-"LYRICS_SHOW_INEXACT" = "Tam olmayan eşleşmeleri göster";
 "TRANSLATION_DEBUG_LOGS" = "Hata ayıklama günlükleri";
 "TRANSLATION_DEBUG_LOGS_DESC" = "YTMULyrics ve YTMUTranslation tanılama bilgilerini cihaz günlüklerine yazar";
 "LYRICS_PANEL_TITLE" = "Şarkı Sözleri";

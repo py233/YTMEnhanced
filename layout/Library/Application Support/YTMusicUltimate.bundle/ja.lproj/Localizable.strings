@@ -131,7 +131,6 @@
 "LYRICS_CHINESE_S2T" = "簡体字から繁体字";
 "LYRICS_CHINESE_T2S" = "繁体字から簡体字";
 "LYRICS_ROMANIZATION" = "ローマ字化";
-"LYRICS_SHOW_INEXACT" = "あいまい一致を許可";
 "TRANSLATION_DEBUG_LOGS" = "デバッグログ";
 "TRANSLATION_DEBUG_LOGS_DESC" = "YTMULyrics と YTMUTranslation の診断情報をデバイスログに出力します";
 "LYRICS_PANEL_TITLE" = "歌詞";

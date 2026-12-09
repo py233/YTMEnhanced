@@ -131,7 +131,6 @@
 "LYRICS_CHINESE_S2T" = "Semplificato a tradizionale";
 "LYRICS_CHINESE_T2S" = "Tradizionale a semplificato";
 "LYRICS_ROMANIZATION" = "Romanizzazione";
-"LYRICS_SHOW_INEXACT" = "Mostra corrispondenze imprecise";
 "TRANSLATION_DEBUG_LOGS" = "Log di debug";
 "TRANSLATION_DEBUG_LOGS_DESC" = "Stampa nei log del dispositivo le diagnostiche di YTMULyrics e YTMUTranslation";
 "LYRICS_PANEL_TITLE" = "Testi";

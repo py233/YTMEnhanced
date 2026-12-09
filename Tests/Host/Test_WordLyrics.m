@@ -366,7 +366,7 @@ static YTMULyricsManager *WordManager(NSArray *providers, NSDictionary *extra) {
         @"lyricsTranslationEnabled": @NO,
         @"lyricsRomanization": @NO,
         @"lyricsPreferredSource": @"auto",
-        @"lyricsShowInexact": @YES,
+       
         @"translationProvider": @"google-translate",
         @"translationDebugLogs": @NO,
     } mutableCopy];

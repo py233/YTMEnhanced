@@ -49,7 +49,7 @@ static NSString *Describe(NSArray<NSDictionary *> *matches) {
 }
 
 YTMU_TEST(NetEase_candidateRanking_golden) {
-    YTMUTestSetSettings(@{@"lyricsShowInexact": @YES});
+    YTMUTestSetSettings(@{});
     YTMUNetEaseProvider *p = [[YTMUNetEaseProvider alloc] init];
     NSArray *matches = [p candidateSongsFromSongs:FixtureSongs() info:FixtureInfo()];
     // Captured before the keyword/candidate computation was shared between
@@ -63,16 +63,19 @@ YTMU_TEST(NetEase_candidateRanking_golden) {
                        @"ナミ | ナミ Keoru | ナミ IA | ナミ - Dorminal | ナミ - Dorminal Keoru | ナミ - Dorminal IA | Dorminal | Dorminal Keoru | Dorminal IA");
 }
 
-YTMU_TEST(NetEase_candidateRanking_respectsShowInexactSetting) {
+// "Allow inexact matches" was a switch until 2026-12; a stored "off" from
+// then no longer leaves the looser candidates out. Wrong songs among them
+// are the manager's right-song check's to turn away.
+YTMU_TEST(NetEase_candidateRanking_ignoresTheRemovedInexactSwitch) {
     YTMUTestSetSettings(@{@"lyricsShowInexact": @NO});
     YTMUNetEaseProvider *p = [[YTMUNetEaseProvider alloc] init];
     NSArray *matches = [p candidateSongsFromSongs:FixtureSongs() info:FixtureInfo()];
-    YTMU_ASSERT_EQ_STR(Describe(matches), @"1001*,1008*,1003*,1004*");
-    YTMUTestSetSettings(@{@"lyricsShowInexact": @YES});
+    YTMU_ASSERT_EQ_STR(Describe(matches), @"1001*,1008*,1003*,1004*,1006");
+    YTMUTestSetSettings(@{});
 }
 
 YTMU_TEST(NetEase_candidateRanking_isIndependentOfInputOrder) {
-    YTMUTestSetSettings(@{@"lyricsShowInexact": @YES});
+    YTMUTestSetSettings(@{});
     YTMUNetEaseProvider *p = [[YTMUNetEaseProvider alloc] init];
     NSArray *reversed = [[FixtureSongs() reverseObjectEnumerator] allObjects];
     YTMU_ASSERT_EQ_STR(Describe([p candidateSongsFromSongs:reversed info:FixtureInfo()]),
@@ -84,7 +87,7 @@ YTMU_TEST(NetEase_candidateRanking_isIndependentOfInputOrder) {
 // goes first; the remix stays as a later candidate, and asked for by name it
 // is the song.
 YTMU_TEST(NetEase_candidateRanking_unaskedVersionGoesAfterTheSong) {
-    YTMUTestSetSettings(@{@"lyricsShowInexact": @YES});
+    YTMUTestSetSettings(@{});
     YTMUNetEaseProvider *p = [[YTMUNetEaseProvider alloc] init];
     NSArray *songs = @[
         Song(2001, @"Tightrope (VELTO Remix)", @[@"Hollis Marrow"], 214),

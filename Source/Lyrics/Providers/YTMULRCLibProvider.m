@@ -208,11 +208,6 @@ static const NSUInteger YTMULRCLibMaxFallbackQueries = 2;
             return;
         }
 
-        if (!YTMULyricsSettingsBool(@"lyricsShowInexact", YES)) {
-            completion(nil, error);
-            return;
-        }
-
         NSMutableArray<NSString *> *queries = [NSMutableArray array];
         NSMutableSet<NSString *> *seen = [NSMutableSet set];
         for (NSString *candidate in [self splitTitleCandidatesForInfo:info]) {

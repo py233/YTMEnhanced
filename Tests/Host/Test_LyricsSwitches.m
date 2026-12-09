@@ -23,7 +23,7 @@
 
 static NSDictionary *SWBaseSettings(void) {
     return @{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsPreferredSource": @"auto",
-             @"lyricsShowInexact": @YES, @"lyricsRomanization": @YES, @"lyricsTranslationEnabled": @NO,
+             @"lyricsRomanization": @YES, @"lyricsTranslationEnabled": @NO,
              @"lyricsShowTimeCodes": @NO,
              @"lyricsConvertChinese": @"disabled", @"lyricsDefaultText": @"♪",
              @"translationProvider": @"fake", @"translationTargetLang": @"zh-Hans"};
