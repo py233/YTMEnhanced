@@ -9,9 +9,9 @@
 
 "PLAYER_SETTINGS" = "Grotuvo nustatymai";
 "DOWNLOAD_AUDIO" = "Atsisiųsti muziką";
-"DOWNLOAD_AUDIO_DESC" = "Prideda galimybę atsisiųti muziką grotuve paspaudžiant YTUltimate mygtuką";
+"DOWNLOAD_AUDIO_DESC" = "Prideda galimybę atsisiųti muziką grotuve paspaudžiant YTMEnhanced mygtuką";
 "DOWNLOAD_COVER" = "Atsisiųsti viršelio atvaizdą";
-"DOWNLOAD_COVER_DESC" = "Prideda galimybę atsisiųsti viršelio atvaizdą grotuve paspaudžiant YTUltimate mygtuką";
+"DOWNLOAD_COVER_DESC" = "Prideda galimybę atsisiųsti viršelio atvaizdą grotuve paspaudžiant YTMEnhanced mygtuką";
 "PLAYBACK_RATE_BUTTON" = "Rodyti atkūrimo spartą";
 "PLAYBACK_RATE_BUTTON_DESC" = "Reguliuoti atkūrimo greitį";
 "VOLBAR" = "Garsumo juosta";

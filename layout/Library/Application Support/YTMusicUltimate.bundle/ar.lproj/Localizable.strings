@@ -86,8 +86,8 @@
 "LINK_NOT_FOUND" = "لم يتم العثور على الرابط";
 "SAVED_TO_PHOTOS" = "تم الحفظ في البوم الصور";
 "DONE" = "تم الانتهاء بنجاح";
-"FOUND_SEGMENT" = "Found offtopic segment";
-"SEGMENT_SKIPPED" = "Offtopic has been skipped";
+"FOUND_SEGMENT" = "تم اكتشاف مقطع غير موسيقي";
+"SEGMENT_SKIPPED" = "تم تخطي المقطع غير الموسيقي";
 "SKIP" = "تخطي";
 "UNSKIP" = "إلغاء التخطي";
 

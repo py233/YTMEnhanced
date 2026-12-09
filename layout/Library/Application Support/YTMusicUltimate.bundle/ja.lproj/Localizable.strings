@@ -9,9 +9,9 @@
 
 "PLAYER_SETTINGS" = "プレーヤーオプション";
 "DOWNLOAD_AUDIO" = "音声をダウンロード";
-"DOWNLOAD_AUDIO_DESC" = "Adds the option to download audio by pressing the YTMEnhanced button in the player";
+"DOWNLOAD_AUDIO_DESC" = "プレーヤーの YTMEnhanced ボタンに音声のダウンロードを追加します";
 "DOWNLOAD_COVER" = "カバー画像をダウンロード";
-"DOWNLOAD_COVER_DESC" = "Adds the option to download cover image by pressing the YTMEnhanced button in the player";
+"DOWNLOAD_COVER_DESC" = "プレーヤーの YTMEnhanced ボタンにカバー画像のダウンロードを追加します";
 "PLAYBACK_RATE_BUTTON" = "再生速度ボタンを表示";
 "PLAYBACK_RATE_BUTTON_DESC" = "再生速度を変更できます";
 "VOLBAR" = "ボリュームバー";
@@ -30,7 +30,7 @@
 "SB_NOTIF_DURATION" = "通知の表示時間（秒）";
 
 "SEEK_BUTTONS" = "次へ/前へボタンを早送り/巻き戻しボタンに置き換える";
-"SEEK_TIME_FOOTER" = "Select a seek time in seconds\n\nDefaults:\nSeek backward = 10 sec.\nSeek forward = 30 sec.";
+"SEEK_TIME_FOOTER" = "シーク時間を秒単位で選択します。\n\nデフォルト:\n戻る = 10 秒\n進む = 30 秒\n\nボタンを長押しすると前または次の曲にスキップします。";
 "DEFAULT" = "デフォルト";
 
 "THEME_SETTINGS" = "テーマオプション";
@@ -42,21 +42,21 @@
 "LOW_CONTRAST_DESC" = "文字とボタンのコントラストを下げます";
 
 "NAVBAR_SETTINGS" = "ナビゲーションバーオプション";
-"DONT_STICK_HEADERS" = "Dont stick headers";
-"DONT_STICK_HEADERS_DESC" = "Unsticks pinned at the top of the screen panels";
+"DONT_STICK_HEADERS" = "セクション見出しを固定しない";
+"DONT_STICK_HEADERS_DESC" = "セクション見出しが画面上部に固定されないようにします";
 "HIDE_HISTORY_BUTTON" = "履歴ボタンを非表示";
 "HIDE_HISTORY_BUTTON_DESC" = "ナビゲーションバーの履歴ボタンを非表示にします";
 "HIDE_CAST_BUTTON" = "キャストボタンを非表示";
 "HIDE_CAST_BUTTON_DESC" = "ナビゲーションバーのキャストボタンを非表示にします";
 "HIDE_FILTER_BUTTON" = "並べ替えフィルターボタンを非表示";
-"HIDE_FILTER_BUTTON_DESC" = "Removes Library/Downloads filter button from the navigation bar";
+"HIDE_FILTER_BUTTON_DESC" = "ナビゲーションバーからライブラリ/ダウンロードのフィルターボタンを削除します";
 
 "TABBAR_SETTINGS" = "タブバーのオプション";
 "STARTUP_TAB" = "起動時のタブ";
 "DOWNLOADS" = "ダウンロード";
 
 "TAB_SETTINGS" = "タブの設定";
-"REMOVE_TABBAR_LABELS" = "No tab bar labels";
+"REMOVE_TABBAR_LABELS" = "ラベルを非表示";
 "HIDE_HOME" = "ホームタブを非表示";
 "HIDE_SAMPLES" = "サンプルタブを非表示";
 "HIDE_EXPLORE" = "探索タブを非表示";
@@ -70,32 +70,32 @@
 "SOURCE_CODE_DESC" = "コードを表示する";
 
 "WARNING" = "警告";
-"LOGIN_INFO" = "App restart required after successful signing into Google account";
+"LOGIN_INFO" = "Google アカウントにログインした後、アプリの再起動が必要です";
 "RETRY_LOGIN" = "回避策を有効にしました。\n\nもう一度お試しください。";
 "APPLY_MESSAGE" = "この操作でYouTube Musicを終了し、変更を適用します。本当にいいですか？";
 "CANCEL" = "キャンセル";
 "YES" = "はい";
-"REGIONAL_RESTRICTION" = "Looks like YouTube Music restricted in your country.\n\n Please use VPN to get access to YouTube Music.";
+"REGIONAL_RESTRICTION" = "お住まいの国では YouTube Music が制限されているようです。\n\nYouTube Music にアクセスするには VPN を使用してください。";
 
 "DONT_RUSH" = "少々お待ちください";
-"DONT_RUSH_DESC" = "Required to play the song to extract the link";
+"DONT_RUSH_DESC" = "リンクを取得するには曲を再生している必要があります";
 "SELECT_ACTION" = "操作を選択";
 "DOWNLOADING" = "ダウンロード中";
 "DOWNLOAD_PREMIUM" = "ダウンロード（Premiumが必要）";
-"OOPS" = "Oops\nsomething went wrong";
+"OOPS" = "おっと\n問題が発生しました";
 "LINK_NOT_FOUND" = "リンクが見つかりません";
 "SAVED_TO_PHOTOS" = "写真に保存しました";
 "DONE" = "完了";
-"FOUND_SEGMENT" = "Found offtopic segment";
-"SEGMENT_SKIPPED" = "Offtopic has been skipped";
+"FOUND_SEGMENT" = "音楽以外の区間を検出しました";
+"SEGMENT_SKIPPED" = "音楽以外の区間をスキップしました";
 "SKIP" = "スキップ";
 "UNSKIP" = "スキップを取り消す";
 
-"EMPTY" = "Content you download will show here";
+"EMPTY" = "ダウンロードしたコンテンツはここに表示されます";
 "REMOVE_ALL" = "すべての音声を削除";
 "SHARE_ALL" = "すべての音声を共有";
 "DELETE_MESSAGE" = "%@ を削除してもよろしいですか？";
-"ALL_DOWNLOADS" = "all download audios"; //keep it lowercase
+"ALL_DOWNLOADS" = "ダウンロードしたすべての音声"; //keep it lowercase
 "DELETE" = "削除";
 "RENAME" = "名前を変更";
 
