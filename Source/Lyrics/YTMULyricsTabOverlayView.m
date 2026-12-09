@@ -567,10 +567,10 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
     }
     self.controlsView.playerViewController = self.syncedLyricsView.playerViewController;
 
-    NSString *signature = [NSString stringWithFormat:@"%ld|%p|%p|%@|%.0f|%ld|%@|%@|%@|%@|%@|%@|%ld|%d|%ld",
+    NSString *signature = [NSString stringWithFormat:@"%ld|%lu|%lu|%@|%.0f|%ld|%@|%@|%@|%@|%@|%@|%ld|%d|%ld",
                            (long)manager.state,
-                           (void *)manager.currentResult,
-                           (void *)manager.translatedLines,
+                           (unsigned long)manager.resultRevision,
+                           (unsigned long)manager.translationRevision,
                            YTMULyricsPageString(@"lyricsPreferredSource", @"auto"),
                            YTMULyricsPageBaseFontSize(),
                            (long)YTMULyricsPageTimingOffsetMs(),

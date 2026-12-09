@@ -112,6 +112,20 @@ static YTMULyricsSearchInfo *YTMULMInfoAsPlayed(YTMULyricsSearchInfo *info);
 
 @implementation YTMULyricsManager
 
+// Results are never changed once set (a change is a copy), so the same
+// object again is no change; the same translations again neither.
+- (void)setCurrentResult:(YTMULyricsResult *)currentResult {
+    if (currentResult == _currentResult) return;
+    _currentResult = currentResult;
+    _resultRevision++;
+}
+
+- (void)setTranslatedLines:(NSArray<NSString *> *)translatedLines {
+    if (translatedLines == _translatedLines || [translatedLines isEqualToArray:_translatedLines]) return;
+    _translatedLines = [translatedLines copy];
+    _translationRevision++;
+}
+
 - (NSString *)translationProviderDisplayName {
     NSString *provider = YTMULyricsSettingsString(@"translationProvider", YTMUTranslationProviderGoogle);
     NSString *name = nil;

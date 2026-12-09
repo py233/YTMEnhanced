@@ -149,3 +149,27 @@ YTMU_TEST(Romanization_refused_plainLyricsInThePanel_showTheSystemReading) {
     [refusing stop];
     [m clearCurrent];
 }
+
+// A redraw is skipped only when nothing changed, and "changed" is counted,
+// not read off an address another result may reuse.
+YTMU_TEST(LyricsManager_revisions_countReplacements_notAddresses) {
+    YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES});
+    YTMULyricsManager *m = [YTMULyricsManager sharedManager];
+    [m clearCurrent];
+    YTMULyricsResult *a = RRPlainResult(@"Rev", 3);
+    [m setValue:a forKey:@"currentResult"];
+    NSUInteger afterA = m.resultRevision;
+    [m setValue:a forKey:@"currentResult"];
+    YTMU_ASSERT_EQ_INT(m.resultRevision, afterA);                   // the same result again
+    YTMULyricsResult *b = [a copy];
+    b.romanizedLineTexts = @[@"x", @"y", @"z"];
+    [m setValue:b forKey:@"currentResult"];
+    YTMU_ASSERT_EQ_INT(m.resultRevision, afterA + 1);
+
+    NSUInteger t = m.translationRevision;
+    [m setValue:@[@"one", @"two"] forKey:@"translatedLines"];
+    YTMU_ASSERT_EQ_INT(m.translationRevision, t + 1);
+    [m setValue:[@[@"one", @"two"] mutableCopy] forKey:@"translatedLines"];
+    YTMU_ASSERT_EQ_INT(m.translationRevision, t + 1);              // equal lines again
+    [m clearCurrent];
+}

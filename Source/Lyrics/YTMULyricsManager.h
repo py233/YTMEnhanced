@@ -13,6 +13,12 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, readonly) NSString *translationAttribution;
 @property (nonatomic, copy, readonly) NSString *lastErrorMessage;
 @property (nonatomic, copy, readonly) NSDictionary<NSString *, NSString *> *sourceAvailability;
+// Count up each time currentResult / translatedLines is replaced. A view
+// that skips redrawing when nothing changed compares these, never the
+// objects' addresses: a new result can be allocated where a freed one was,
+// and romanization that arrived in it then looked like what was drawn.
+@property (nonatomic, readonly) NSUInteger resultRevision;
+@property (nonatomic, readonly) NSUInteger translationRevision;
 
 + (instancetype)sharedManager;
 - (void)refreshWithInfo:(YTMULyricsSearchInfo *)info;

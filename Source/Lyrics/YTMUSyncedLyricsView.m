@@ -685,9 +685,9 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
     YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
     self.titleLabel.text = [self nowPlayingTitleForManager:manager];
     CGFloat base = [self baseFontSize];
-    NSString *restSignature = [NSString stringWithFormat:@"%ld|%p|%@|%@|%@|%@|%@|%@|%ld|%@",
+    NSString *restSignature = [NSString stringWithFormat:@"%ld|%lu|%@|%@|%@|%@|%@|%@|%ld|%@",
                            (long)manager.state,
-                           (void *)manager.translatedLines,
+                           (unsigned long)manager.translationRevision,
                            YTMULyricsSettingsString(@"lyricsConvertChinese", @"disabled"),
                            YTMULyricsSettingsString(@"lyricsLineEffect", @"fancy"),
                            YTMULyricsSettingsString(@"lyricsDefaultText", @"♪"),
@@ -696,7 +696,7 @@ static id YTMUSyncedLyricsBlurFilter(CGFloat radius) {
                            YTMULyricsSettingsBool(@"lyricsFocusBlur", YES) ? @"1" : @"0",
                            (long)self.lineAlignment,
                            manager.lastErrorMessage ?: @""];
-    NSString *contentSignature = [NSString stringWithFormat:@"%p|%@", (void *)manager.currentResult, restSignature];
+    NSString *contentSignature = [NSString stringWithFormat:@"%lu|%@", (unsigned long)manager.resultRevision, restSignature];
     NSString *signature = [NSString stringWithFormat:@"%@|%.1f|%d", contentSignature, base, self.boldLines ? 1 : 0];
     if ([self ytmu_updateWordsInPlaceForResult:manager.currentResult restSignature:restSignature]) {
         self.lastReloadSignature = signature;

@@ -1130,10 +1130,10 @@ extern BOOL YTMUDownloadHandleTap(ELMTouchCommandPropertiesHandler *handler, dis
     if (!YTMULyricsPageReplacementEnabled()) return;
     [self ytmu_ensureLyricsReplacementViews];
     YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
-    NSString *signature = [NSString stringWithFormat:@"%ld|%p|%p|%lu|%@|%.0f|%@|%@|%@|%@|%@|%@",
+    NSString *signature = [NSString stringWithFormat:@"%ld|%lu|%lu|%lu|%@|%.0f|%@|%@|%@|%@|%@|%@",
                            (long)manager.state,
-                           (void *)manager.currentResult,
-                           (void *)manager.translatedLines,
+                           (unsigned long)manager.resultRevision,
+                           (unsigned long)manager.translationRevision,
                            (unsigned long)(self.ytmuFallbackLyricsText ?: @"").hash,
                            YTMULyricsPageString(@"lyricsPreferredSource", @"auto"),
                            YTMULyricsPageBaseFontSize(),
