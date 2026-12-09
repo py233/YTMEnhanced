@@ -4,7 +4,8 @@
 
 
 // Full-screen modal host for YTMULyricsPanelView, presented from the Lyrics
-// chip in the Now Playing action bar (see Source/SelectableLyrics.x). The view takes its iPad or phone layout from
+// chip in the Now Playing action bar or the player's Lyrics tab (see
+// Source/SelectableLyrics.x). The view takes its iPad or phone layout from
 // the panel's size; the panel adds drag-to-close, hardware-keyboard
 // shortcuts and the optional keep-screen-on while it is visible.
 @interface YTMULyricsPanelViewController : UIViewController

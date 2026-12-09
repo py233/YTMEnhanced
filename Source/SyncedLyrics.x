@@ -672,6 +672,9 @@ static void YTMULogRuntimeDiagnostics(void) {
         @"ELMTouchCommandPropertiesHandler": @[@"handleTap"],
         @"YTMToastController": @[@"showMessage:HUDMessageAction:infoType:duration:"],
         @"ASCollectionView": @[@"nodeForItemAtIndexPath:"],
+        // The Lyrics tab opens the panel only while this controller is the
+        // tab bar's delegate (see SelectableLyrics.x).
+        @"YTMPlayerTabViewController": @[@"tabBarView:didSelectItem:"],
     };
     for (NSString *className in selectorProbes) {
         Class cls = NSClassFromString(className);

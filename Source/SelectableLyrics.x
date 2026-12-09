@@ -905,3 +905,39 @@ extern BOOL YTMUDownloadHandleTap(ELMTouchCommandPropertiesHandler *handler, dis
 }
 
 %end
+
+// The player's Lyrics tab (beside Up next and Related) opens the lyrics
+// panel too, so the panel is the one lyrics screen whichever way the user
+// comes. The tab bar is Material's MDCTabBarView, which asks its delegate,
+// this controller, before it selects an item; YouTube Music does not
+// answer that itself, so the answer is added here. A swipe across the
+// tabs selects without asking and shows YouTube Music's own lyrics page.
+@interface YTMPlayerTabViewController : UIViewController
+@end
+
+%hook YTMPlayerTabViewController
+
+%new
+- (BOOL)tabBarView:(id)tabBarView shouldSelectItem:(UITabBarItem *)item {
+    if (!YTMULyricsPageCustomSourceEnabled() || ![item isKindOfClass:[UITabBarItem class]]) return YES;
+    NSString *title = item.title.length ? item.title : item.accessibilityLabel;
+    if (!YTMULyricsPageTextHasLyricsToken(title)) return YES;
+
+    YTMNowPlayingViewController *nowPlaying = nil;
+    Class nowPlayingClass = NSClassFromString(@"YTMNowPlayingViewController");
+    for (UIViewController *controller = self; controller && nowPlayingClass; controller = controller.parentViewController) {
+        if ([controller isKindOfClass:nowPlayingClass]) {
+            nowPlaying = (YTMNowPlayingViewController *)controller;
+            break;
+        }
+    }
+    YTMULyricsLog(@"lyrics tab tapped title=%@ nowPlaying=%@", title, nowPlaying ? @"ancestor" : @"<lookup>");
+    if (nowPlaying) {
+        [nowPlaying ytmu_openLyricsPanel:self];
+    } else {
+        YTMULyricsPagePresentPanel(self, nil);
+    }
+    return NO;
+}
+
+%end
