@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "Mã nguồn";
 "SOURCE_CODE_DESC" = "Xem mã nguồn";
 
-"CLOSE" = "Đóng";
 "WARNING" = "Cảnh báo";
 "LOGIN_INFO" = "Yêu cầu khởi động lại ứng dụng sau khi đăng nhập thành công vào tài khoản Google";
 "RETRY_LOGIN" = "Đã áp dụng phương thức thay thế.\n\nVui lòng thử lại.";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "Lệch thời gian";
 "LYRICS_FOCUS_BLUR" = "Làm mờ ngoài tâm";
 "LYRICS_TIMECODES" = "Mã thời gian";
-"LYRICS_WIDE_LAYOUT" = "Bố cục màn hình lớn";
 "LYRICS_ALIGNMENT" = "Căn lề lời bài hát";
 "LYRICS_ALIGN_CENTER" = "Căn giữa";
 "LYRICS_ALIGN_LEFT" = "Căn trái";

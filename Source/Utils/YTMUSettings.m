@@ -171,7 +171,6 @@ NSDictionary<NSString *, id> *YTMUSettingsBuiltInDefaults(void) {
             @"lyricsDefaultText": @"♪",
             @"lyricsFocusBlur": @YES,
             // Lyrics panel on large screens (iPad): see YTMULyricsWideLayout.h
-            @"lyricsWideLayout": @YES,
             @"lyricsWideAlignment": @"left",
             @"lyricsWideBackground": @"artwork",
             @"lyricsWideControls": @YES,

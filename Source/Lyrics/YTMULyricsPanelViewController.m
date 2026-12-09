@@ -120,42 +120,21 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithRed:0.035 green:0.095 blue:0.135 alpha:1.0];
+    self.view.backgroundColor = [UIColor colorWithRed:0.030 green:0.040 blue:0.060 alpha:1.0];
 
-    self.closeButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    UIImage *closeImage = nil;
-    if (@available(iOS 13.0, *)) closeImage = [UIImage systemImageNamed:@"xmark"];
-    if (closeImage) {
-        [self.closeButton setImage:closeImage forState:UIControlStateNormal];
-    } else {
-        [self.closeButton setTitle:YTMULyricsPageLocalized(@"CLOSE", @"Close") forState:UIControlStateNormal];
-        self.closeButton.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
-    }
-    self.closeButton.tintColor = [UIColor whiteColor];
-    [self.closeButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    self.closeButton.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.12];
-    self.closeButton.layer.cornerRadius = 17.0;
-    self.closeButton.clipsToBounds = YES;
-    self.closeButton.accessibilityLabel = YTMULyricsPageLocalized(@"CLOSE", @"Close");
-    [self.closeButton addTarget:self action:@selector(ytmu_closeLyricsPanel:) forControlEvents:UIControlEventTouchUpInside];
-    YTMULyricsEnablePointerEffect(self.closeButton);
-    [self.view addSubview:self.closeButton];
-
-    self.lyricsOverlayView = [[YTMULyricsTabOverlayView alloc] initWithFrame:CGRectZero];
-    self.lyricsOverlayView.playerViewController = self.playerViewController;
-    self.lyricsOverlayView.wideLayoutAllowed = YES;
-    self.lyricsOverlayView.nowPlayingViewController = self.nowPlayingViewController;
+    self.panelView = [[YTMULyricsPanelView alloc] initWithFrame:CGRectZero];
+    self.panelView.playerViewController = self.playerViewController;
+    self.panelView.nowPlayingViewController = self.nowPlayingViewController;
     __weak YTMULyricsPanelViewController *weakSelf = self;
-    self.lyricsOverlayView.closeHandler = ^{
+    self.panelView.closeHandler = ^{
         [weakSelf ytmu_closeLyricsPanel:nil];
     };
-    self.lyricsOverlayView.grabberTapHandler = ^{
+    self.panelView.grabberTapHandler = ^{
         [weakSelf ytmu_nudge];
     };
-    [self.lyricsOverlayView.dismissPan addTarget:self action:@selector(ytmu_handleDismissPan:)];
-    [self.view addSubview:self.lyricsOverlayView];
-    [self.view bringSubviewToFront:self.closeButton];
-    [self.lyricsOverlayView ytmu_renderTabOverlay];
+    [self.panelView.dismissPan addTarget:self action:@selector(ytmu_handleDismissPan:)];
+    [self.view addSubview:self.panelView];
+    [self.panelView ytmu_renderLyrics];
 
     [[NSNotificationCenter defaultCenter] addObserver:self
                                              selector:@selector(ytmu_settingsDidChange:)
@@ -169,19 +148,8 @@
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    UIEdgeInsets safe = UIEdgeInsetsZero;
-    if (@available(iOS 11.0, *)) safe = self.view.safeAreaInsets;
-    CGFloat top = safe.top + 15.0;
-    CGFloat closeWidth = 34.0;
-    self.closeButton.frame = CGRectMake(self.view.bounds.size.width - safe.right - closeWidth - 14.0,
-                                        top,
-                                        closeWidth,
-                                        34.0);
-    self.lyricsOverlayView.frame = self.view.bounds;
-    // The large layouts are dragged closed by their grabber; the X belongs
-    // to the phone layout.
-    [self.lyricsOverlayView layoutIfNeeded];
-    self.closeButton.hidden = self.lyricsOverlayView.layoutMode != YTMULyricsPanelLayoutModeCompact;
+    self.panelView.frame = self.view.bounds;
+    [self.panelView layoutIfNeeded];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -189,7 +157,7 @@
     if (!self.nowPlayingViewController) {
         self.nowPlayingViewController = [self ytmu_findNowPlayingController];
     }
-    self.lyricsOverlayView.nowPlayingViewController = self.nowPlayingViewController;
+    self.panelView.nowPlayingViewController = self.nowPlayingViewController;
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -210,7 +178,7 @@
 // Out of the way where the panel reads like a full-screen picture (an iPad,
 // a phone on its side); a phone held upright keeps it, as Apple Music does.
 - (BOOL)prefersHomeIndicatorAutoHidden {
-    YTMULyricsPanelLayoutMode mode = self.lyricsOverlayView.layoutMode;
+    YTMULyricsPanelLayoutMode mode = self.panelView.layoutMode;
     return YTMULyricsPanelLayoutModeIsLarge(mode) || mode == YTMULyricsPanelLayoutModePhoneWide;
 }
 
@@ -232,7 +200,7 @@
 
 - (void)ytmu_beginInteractiveDismiss {
     if (self.dismissInteraction || !self.presentingViewController || self.isBeingDismissed) return;
-    if (self.lyricsOverlayView.sheetContentView) [self.lyricsOverlayView ytmu_dismissSheet];
+    if (self.panelView.sheetContentView) [self.panelView ytmu_dismissSheet];
     UIPercentDrivenInteractiveTransition *interaction = [[YTMULyricsPanelDismissInteraction alloc] init];
     interaction.completionCurve = UIViewAnimationCurveEaseOut;
     self.dismissInteraction = interaction;
@@ -363,7 +331,7 @@
 
 - (NSArray<UIKeyCommand *> *)keyCommands {
     // While a sheet is open the only shortcut is Escape, which closes it.
-    if (self.lyricsOverlayView.sheetContentView) {
+    if (self.panelView.sheetContentView) {
         return @[[self ytmu_command:UIKeyInputEscape flags:0 action:@selector(ytmu_keyClose:) title:YTMULyricsPageLocalized(@"LYRICS_KEY_CLOSE", @"Close lyrics")]];
     }
     NSMutableArray<UIKeyCommand *> *commands = [NSMutableArray array];
@@ -374,32 +342,29 @@
     [commands addObject:[self ytmu_command:UIKeyInputRightArrow flags:UIKeyModifierCommand action:@selector(ytmu_keyNext:) title:YTMULyricsPageLocalized(@"LYRICS_KEY_NEXT", @"Next track")]];
     [commands addObject:[self ytmu_command:@"=" flags:UIKeyModifierCommand action:@selector(ytmu_keyLarger:) title:YTMULyricsPageLocalized(@"LYRICS_KEY_LARGER", @"Larger lyrics")]];
     [commands addObject:[self ytmu_command:@"-" flags:UIKeyModifierCommand action:@selector(ytmu_keySmaller:) title:YTMULyricsPageLocalized(@"LYRICS_KEY_SMALLER", @"Smaller lyrics")]];
-    YTMULyricsPanelLayoutMode mode = self.lyricsOverlayView.layoutMode;
-    if (mode != YTMULyricsPanelLayoutModeCompact) {
-        if (mode != YTMULyricsPanelLayoutModePhone) {
-            [commands addObject:[self ytmu_command:@"i" flags:UIKeyModifierCommand action:@selector(ytmu_keyImmersive:) title:YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only")]];
-        }
-        if (!self.lyricsOverlayView.queueButton.hidden) {
-            [commands addObject:[self ytmu_command:@"u" flags:UIKeyModifierCommand action:@selector(ytmu_keyQueue:) title:YTMULyricsPageLocalized(@"LYRICS_UP_NEXT", @"Up next")]];
-        }
+    if (self.panelView.layoutMode != YTMULyricsPanelLayoutModePhone) {
+        [commands addObject:[self ytmu_command:@"i" flags:UIKeyModifierCommand action:@selector(ytmu_keyImmersive:) title:YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only")]];
+    }
+    if (!self.panelView.queueButton.hidden) {
+        [commands addObject:[self ytmu_command:@"u" flags:UIKeyModifierCommand action:@selector(ytmu_keyQueue:) title:YTMULyricsPageLocalized(@"LYRICS_UP_NEXT", @"Up next")]];
     }
     [commands addObject:[self ytmu_command:UIKeyInputEscape flags:0 action:@selector(ytmu_keyClose:) title:YTMULyricsPageLocalized(@"LYRICS_KEY_CLOSE", @"Close lyrics")]];
     return commands;
 }
 
-- (void)ytmu_keyPlayPause:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_togglePlayPause]; }
-- (void)ytmu_keySeekBack:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_seekBySeconds:-5.0]; }
-- (void)ytmu_keySeekForward:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_seekBySeconds:5.0]; }
-- (void)ytmu_keyPrevious:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_skipToPrevious]; }
-- (void)ytmu_keyNext:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_skipToNext]; }
-- (void)ytmu_keyLarger:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_adjustFontSizeBy:2.0]; }
-- (void)ytmu_keySmaller:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_adjustFontSizeBy:-2.0]; }
-- (void)ytmu_keyImmersive:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_toggleImmersive]; }
-- (void)ytmu_keyQueue:(UIKeyCommand *)command { [self.lyricsOverlayView ytmu_toggleQueue]; }
+- (void)ytmu_keyPlayPause:(UIKeyCommand *)command { [self.panelView ytmu_togglePlayPause]; }
+- (void)ytmu_keySeekBack:(UIKeyCommand *)command { [self.panelView ytmu_seekBySeconds:-5.0]; }
+- (void)ytmu_keySeekForward:(UIKeyCommand *)command { [self.panelView ytmu_seekBySeconds:5.0]; }
+- (void)ytmu_keyPrevious:(UIKeyCommand *)command { [self.panelView ytmu_skipToPrevious]; }
+- (void)ytmu_keyNext:(UIKeyCommand *)command { [self.panelView ytmu_skipToNext]; }
+- (void)ytmu_keyLarger:(UIKeyCommand *)command { [self.panelView ytmu_adjustFontSizeBy:2.0]; }
+- (void)ytmu_keySmaller:(UIKeyCommand *)command { [self.panelView ytmu_adjustFontSizeBy:-2.0]; }
+- (void)ytmu_keyImmersive:(UIKeyCommand *)command { [self.panelView ytmu_toggleImmersive]; }
+- (void)ytmu_keyQueue:(UIKeyCommand *)command { [self.panelView ytmu_toggleQueue]; }
 
 - (void)ytmu_keyClose:(UIKeyCommand *)command {
-    if (self.lyricsOverlayView.sheetContentView) {
-        [self.lyricsOverlayView ytmu_dismissSheet];
+    if (self.panelView.sheetContentView) {
+        [self.panelView ytmu_dismissSheet];
         return;
     }
     [self ytmu_closeLyricsPanel:command];

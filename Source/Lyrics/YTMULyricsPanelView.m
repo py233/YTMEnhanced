@@ -1,4 +1,4 @@
-#import "YTMULyricsTabOverlayView.h"
+#import "YTMULyricsPanelView.h"
 #import "YTMULyricsPanelSupport.h"
 #import <MediaPlayer/MediaPlayer.h>
 #import <UIKit/UIGestureRecognizerSubclass.h>
@@ -144,8 +144,9 @@ static BOOL YTMULyricsCardOriginSet;
 
 static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
 
-@interface YTMULyricsTabOverlayView () <UIGestureRecognizerDelegate>
+@interface YTMULyricsPanelView () <UIGestureRecognizerDelegate>
 @property (readwrite, nonatomic) YTMULyricsPanelLayoutMode layoutMode;
+@property (assign, nonatomic) BOOL laidOut;
 @property (readwrite, nonatomic) YTMULyricsWideLayoutSpec *currentSpec;
 @property (readwrite, nonatomic) BOOL sheetIsCard;
 @property (assign, nonatomic) CGSize lastLayoutSize;
@@ -187,17 +188,17 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
 }
 @end
 
-@implementation YTMULyricsTabOverlayView
+@implementation YTMULyricsPanelView
 
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
         self.clipsToBounds = YES;
         self.userInteractionEnabled = YES;
-        self.backgroundColor = [UIColor colorWithRed:0.035 green:0.095 blue:0.135 alpha:0.99];
+        self.backgroundColor = [UIColor colorWithRed:0.030 green:0.040 blue:0.060 alpha:1.0];
 
-        // Large-screen backdrop: the cover, heavily softened, under a dark
-        // gradient. Hidden in the compact layout.
+        // The backdrop: the cover, heavily softened, under a dark gradient
+        // (hidden for the Plain background).
         self.backgroundImageView = [[UIImageView alloc] initWithFrame:CGRectZero];
         self.backgroundImageView.contentMode = UIViewContentModeScaleAspectFill;
         self.backgroundImageView.clipsToBounds = YES;
@@ -231,7 +232,6 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
                             (id)[[UIColor blackColor] colorWithAlphaComponent:0.62].CGColor];
         gradient.locations = @[@0.0, @0.55, @1.0];
         dim.userInteractionEnabled = NO;
-        dim.hidden = YES;
         self.backgroundDimView = dim;
         [self addSubview:dim];
 
@@ -261,62 +261,36 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
         self.nowPlayingTitleLabel.font = [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
         self.nowPlayingTitleLabel.textColor = [UIColor whiteColor];
         self.nowPlayingTitleLabel.numberOfLines = 1;
-        self.nowPlayingTitleLabel.adjustsFontSizeToFitWidth = YES;
-        self.nowPlayingTitleLabel.minimumScaleFactor = 0.72;
+        self.nowPlayingTitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [self addSubview:self.nowPlayingTitleLabel];
 
         self.nowPlayingArtistLabel = [[UILabel alloc] initWithFrame:CGRectZero];
         self.nowPlayingArtistLabel.backgroundColor = [UIColor clearColor];
         self.nowPlayingArtistLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
-        self.nowPlayingArtistLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.66];
+        self.nowPlayingArtistLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.6];
         self.nowPlayingArtistLabel.numberOfLines = 1;
-        self.nowPlayingArtistLabel.adjustsFontSizeToFitWidth = YES;
-        self.nowPlayingArtistLabel.minimumScaleFactor = 0.76;
+        self.nowPlayingArtistLabel.lineBreakMode = NSLineBreakByTruncatingTail;
         [self addSubview:self.nowPlayingArtistLabel];
 
+        // The ⋯ menu: a small round button in the title row.
         self.menuButton = [UIButton buttonWithType:UIButtonTypeSystem];
         UIImage *menuImage = nil;
-        if (@available(iOS 13.0, *)) menuImage = [UIImage systemImageNamed:@"ellipsis"];
+        if (@available(iOS 13.0, *)) {
+            menuImage = [UIImage systemImageNamed:@"ellipsis" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13.0 weight:UIImageSymbolWeightBold]];
+        }
         if (menuImage) {
             [self.menuButton setImage:menuImage forState:UIControlStateNormal];
         } else {
             [self.menuButton setTitle:@"..." forState:UIControlStateNormal];
-            self.menuButton.titleLabel.font = [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
+            self.menuButton.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightBold];
         }
         self.menuButton.tintColor = [UIColor whiteColor];
-        self.menuButton.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.12];
-        self.menuButton.layer.cornerRadius = 17.0;
+        self.menuButton.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.16];
+        self.menuButton.layer.cornerRadius = 15.0;
         self.menuButton.clipsToBounds = YES;
         [self.menuButton addTarget:self action:@selector(ytmu_presentLyricsMenu:) forControlEvents:UIControlEventTouchUpInside];
         YTMULyricsEnablePointerEffect(self.menuButton);
         [self addSubview:self.menuButton];
-
-        self.headerSeparatorView = [[UIView alloc] initWithFrame:CGRectZero];
-        self.headerSeparatorView.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.13];
-        [self addSubview:self.headerSeparatorView];
-
-        self.sourceScrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
-        self.sourceScrollView.backgroundColor = [UIColor clearColor];
-        self.sourceScrollView.showsHorizontalScrollIndicator = NO;
-        self.sourceScrollView.alwaysBounceHorizontal = YES;
-        self.sourceScrollView.hidden = YES;
-        [self addSubview:self.sourceScrollView];
-
-        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
-        NSArray *options = YTMULyricsPageSourceOptions();
-        for (NSUInteger idx = 0; idx < options.count; idx++) {
-            UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-            button.tag = idx;
-            [button setTitle:options[idx][@"title"] forState:UIControlStateNormal];
-            button.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
-            button.contentEdgeInsets = UIEdgeInsetsMake(6, 13, 6, 13);
-            button.layer.cornerRadius = 15.0;
-            button.clipsToBounds = YES;
-            [button addTarget:self action:@selector(ytmu_selectLyricsSource:) forControlEvents:UIControlEventTouchUpInside];
-            [self.sourceScrollView addSubview:button];
-            [buttons addObject:button];
-        }
-        self.sourceButtons = buttons;
 
         self.lyricsTextView = [[UITextView alloc] initWithFrame:CGRectZero];
         self.lyricsTextView.backgroundColor = [UIColor clearColor];
@@ -332,26 +306,16 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
         self.syncedLyricsView = [[YTMUSyncedLyricsView alloc] initWithFrame:CGRectZero];
         self.syncedLyricsView.backgroundColor = [UIColor clearColor];
         self.syncedLyricsView.hidden = YES;
+        // Apple Music sets every line bold and lets brightness and blur mark
+        // the current one.
+        self.syncedLyricsView.boldLines = YES;
+        self.syncedLyricsView.fadesEdges = YES;
         [self addSubview:self.syncedLyricsView];
-
-        UISwipeGestureRecognizer *left = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(ytmu_cycleLyricsSource:)];
-        left.direction = UISwipeGestureRecognizerDirectionLeft;
-        [self.lyricsTextView addGestureRecognizer:left];
-        UISwipeGestureRecognizer *right = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(ytmu_cycleLyricsSource:)];
-        right.direction = UISwipeGestureRecognizerDirectionRight;
-        [self.lyricsTextView addGestureRecognizer:right];
-
-        UISwipeGestureRecognizer *syncedLeft = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(ytmu_cycleLyricsSource:)];
-        syncedLeft.direction = UISwipeGestureRecognizerDirectionLeft;
-        [self.syncedLyricsView addGestureRecognizer:syncedLeft];
-        UISwipeGestureRecognizer *syncedRight = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(ytmu_cycleLyricsSource:)];
-        syncedRight.direction = UISwipeGestureRecognizerDirectionRight;
-        [self.syncedLyricsView addGestureRecognizer:syncedRight];
 
         self.attributionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
         self.attributionLabel.backgroundColor = [UIColor clearColor];
         self.attributionLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
-        self.attributionLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.58];
+        self.attributionLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.42];
         self.attributionLabel.numberOfLines = 2;
         self.attributionLabel.adjustsFontSizeToFitWidth = YES;
         self.attributionLabel.minimumScaleFactor = 0.82;
@@ -367,6 +331,7 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
         self.translateButton.accessibilityLabel = YTMULyricsPageLocalized(@"BILINGUAL_LYRICS", @"Bilingual lyrics");
         self.queueButton = [self ytmu_toolButtonWithSymbol:@"list.bullet" action:@selector(ytmu_toggleQueue)];
         self.queueButton.accessibilityLabel = YTMULyricsPageLocalized(@"LYRICS_UP_NEXT", @"Up next");
+        self.queueButton.hidden = YES;   // until a queue is found
         self.queueView = [[YTMULyricsQueueView alloc] initWithFrame:CGRectZero];
         self.queueView.hidden = YES;
         self.queueView.alpha = 0.0;
@@ -396,9 +361,9 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
 
         // Apple-style grabber: a pill at the top centre to pull the panel
         // down by.
+        __weak YTMULyricsPanelView *weakSelf = self;
         YTMULyricsGrabberButton *grabber = [YTMULyricsGrabberButton buttonWithType:UIButtonTypeCustom];
-        __weak YTMULyricsTabOverlayView *weakOverlay = self;
-        grabber.activateHandler = ^{ [weakOverlay ytmu_closePanel]; };
+        grabber.activateHandler = ^{ [weakSelf ytmu_closePanel]; };
         self.grabberButton = grabber;
         UIView *pill = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, 36.0, 5.0)];
         pill.userInteractionEnabled = NO;
@@ -407,23 +372,20 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
         pill.tag = 902;
         [self.grabberButton addSubview:pill];
         self.grabberButton.accessibilityLabel = YTMULyricsPageLocalized(@"LYRICS_KEY_CLOSE", @"Close lyrics");
-        self.grabberButton.hidden = YES;
         [self.grabberButton addTarget:self action:@selector(ytmu_grabberTapped) forControlEvents:UIControlEventTouchUpInside];
         YTMULyricsEnablePointerEffect(self.grabberButton);
         [self addSubview:self.grabberButton];
 
         // Pulling down anywhere but the lyrics, the queue and the controls
-        // drags the large layouts closed, as in Apple Music. The panel
-        // controller is the one that moves; it adds itself as a target.
+        // drags the panel closed, as in Apple Music. The panel controller is
+        // the one that moves; it adds itself as a target.
         self.dismissPan = [[UIPanGestureRecognizer alloc] init];
         self.dismissPan.delegate = self;
-        self.dismissPan.enabled = NO;
         self.dismissPan.maximumNumberOfTouches = 1;
         [self addGestureRecognizer:self.dismissPan];
 
         // The phone's player: kept while a finger is down, brought back by
         // a tap anywhere once it has gone.
-        __weak YTMULyricsTabOverlayView *weakSelf = self;
         self.touchWatcher = [[YTMULyricsTouchWatcher alloc] initWithTarget:nil action:nil];
         self.touchWatcher.delegate = self;
         self.touchWatcher.touchesBegan = ^{
@@ -446,15 +408,13 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
                                                    object:nil];
 
         [[NSNotificationCenter defaultCenter] addObserver:self
-                                                 selector:@selector(ytmu_renderTabOverlay)
+                                                 selector:@selector(ytmu_renderLyrics)
                                                      name:YTMULyricsDidUpdateNotification
                                                    object:nil];
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(ytmu_handleLyricsSettingsDidChange:)
                                                      name:YTMULyricsSettingsDidChangeNotification
                                                    object:nil];
-        [self ytmu_updateSourceButtons];
-        [self ytmu_updateNowPlayingHeader];
     }
     return self;
 }
@@ -480,76 +440,25 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
         [self ytmu_updateBackdropAnimation];
     }
 
-    YTMULyricsPanelLayoutMode mode = [self ytmu_resolvedLayoutMode];
-    BOOL modeChanged = mode != self.layoutMode;
+    YTMULyricsPanelLayoutMode mode = YTMULyricsPanelLayoutModeForSize(size);
+    BOOL modeChanged = !self.laidOut || mode != self.layoutMode;
     if (modeChanged) {
         if (self.sheetContentView) [self ytmu_dismissSheet];
         self.layoutMode = mode;
+        self.laidOut = YES;
         [self ytmu_applyLayoutStyle];
     }
-    if (mode == YTMULyricsPanelLayoutModeCompact) {
-        self.currentSpec = nil;
-        [self ytmu_layoutCompact];
-    } else {
-        [self ytmu_layoutRegular];
-    }
+    [self ytmu_layoutPanel];
     if (modeChanged) {
         // The lyrics change size with the layout: render them again.
         self.lastRenderSignature = nil;
-        [self ytmu_renderTabOverlay];
-        UIViewController *controller = [self ytmu_presentingViewController];
-        if (@available(iOS 11.0, *)) [controller setNeedsUpdateOfHomeIndicatorAutoHidden];
-        // The panel shows its close button only in the compact layout.
-        if (controller.view != self) [controller.view setNeedsLayout];
+        [self ytmu_renderLyrics];
+        if (@available(iOS 11.0, *)) [[self ytmu_presentingViewController] setNeedsUpdateOfHomeIndicatorAutoHidden];
     }
 }
 
-- (void)ytmu_layoutCompact {
-    CGFloat sideInset = MAX(24.0, MIN(34.0, self.bounds.size.width * 0.07));
-    CGFloat bottomInset = 12.0;
-    CGFloat safeTop = 0.0;
-    CGFloat safeRight = 0.0;
-    if (@available(iOS 11.0, *)) {
-        bottomInset += self.safeAreaInsets.bottom;
-        safeTop = self.safeAreaInsets.top;
-        safeRight = self.safeAreaInsets.right;
-    }
-    CGFloat attributionHeight = self.attributionLabel.text.length ? 30.0 : 0.0;
-    CGFloat headerTop = safeTop + 8.0;
-    CGFloat artworkSize = 48.0;
-    CGFloat closeReserve = 46.0;
-    CGFloat menuSize = 34.0;
-    CGFloat menuX = self.bounds.size.width - safeRight - sideInset - closeReserve - menuSize;
-    if (menuX < sideInset + artworkSize + 16.0) menuX = self.bounds.size.width - safeRight - sideInset - menuSize;
-    self.artworkImageView.frame = CGRectMake(sideInset, headerTop, artworkSize, artworkSize);
-    self.menuButton.frame = CGRectMake(menuX, headerTop + 7.0, menuSize, menuSize);
-
-    CGFloat labelX = CGRectGetMaxX(self.artworkImageView.frame) + 14.0;
-    CGFloat labelRight = MIN(menuX - 12.0, self.bounds.size.width - safeRight - sideInset);
-    CGFloat labelWidth = MAX(80.0, labelRight - labelX);
-    self.nowPlayingTitleLabel.frame = CGRectMake(labelX, headerTop + 4.0, labelWidth, 22.0);
-    self.nowPlayingArtistLabel.frame = CGRectMake(labelX, CGRectGetMaxY(self.nowPlayingTitleLabel.frame) + 1.0, labelWidth, 19.0);
-    self.headerSeparatorView.frame = CGRectMake(sideInset,
-                                                CGRectGetMaxY(self.artworkImageView.frame) + 18.0,
-                                                self.bounds.size.width - sideInset * 2.0 - safeRight,
-                                                1.0 / MAX(1.0, UIScreen.mainScreen.scale));
-
-    self.sourceScrollView.frame = CGRectMake(sideInset, CGRectGetMaxY(self.headerSeparatorView.frame), self.bounds.size.width - sideInset * 2.0, 1.0);
-
-    CGFloat textY = CGRectGetMaxY(self.headerSeparatorView.frame) + 12.0;
-    CGFloat attributionY = self.bounds.size.height - bottomInset - attributionHeight;
-    self.lyricsTextView.frame = CGRectMake(sideInset,
-                                           textY,
-                                           self.bounds.size.width - sideInset * 2.0,
-                                           MAX(80.0, attributionY - textY - 10.0));
-    self.syncedLyricsView.frame = self.lyricsTextView.frame;
-    self.attributionLabel.frame = CGRectMake(sideInset, attributionY, self.bounds.size.width - sideInset * 2.0, attributionHeight);
-    self.queueView.frame = CGRectZero;
-    [self ytmu_layoutSourceButtons];
-}
-
-- (void)ytmu_renderTabOverlay {
-    if (!YTMULyricsPageReplacementEnabled()) {
+- (void)ytmu_renderLyrics {
+    if (!YTMULyricsPageCustomSourceEnabled()) {
         self.hidden = YES;
         return;
     }
@@ -593,17 +502,13 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
         [self.syncedLyricsView reloadFromManager];
     } else {
         NSAttributedString *text = YTMULyricsPageAttributedText(self.lyricsTextView, @"");
-        if (self.layoutMode != YTMULyricsPanelLayoutModeCompact) {
-            text = YTMULyricsScaledAttributedText(text, YTMULyricsPanelFontScale(self.layoutMode, [self ytmu_isImmersive]), [self ytmu_lyricsAlignment]);
-        }
-        self.lyricsTextView.attributedText = text;
+        self.lyricsTextView.attributedText = YTMULyricsScaledAttributedText(text, YTMULyricsPanelFontScale(self.layoutMode, [self ytmu_isImmersive]), [self ytmu_lyricsAlignment]);
     }
     self.attributionLabel.text = YTMULyricsPageAttributionText();
-    [self ytmu_updateSourceButtons];
     [self ytmu_updateChipTitles];
     [self setNeedsLayout];
 
-    YTMULyricsLog(@"lyrics tab overlay rendered state=%ld source=%@ lines=%lu translated=%lu",
+    YTMULyricsLog(@"lyrics panel rendered state=%ld source=%@ lines=%lu translated=%lu",
                   (long)manager.state,
                   manager.currentResult.sourceName ?: @"<none>",
                   (unsigned long)manager.displayLineTexts.count,
@@ -617,18 +522,11 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
     if (![self.nowPlayingTitleLabel.text isEqualToString:title]) { self.nowPlayingTitleLabel.text = title; textChanged = YES; }
     if (![self.nowPlayingArtistLabel.text isEqualToString:artist]) { self.nowPlayingArtistLabel.text = artist; textChanged = YES; }
     // The lyrics-only header hugs the title, so a new title moves the ⋯.
-    if (textChanged && self.layoutMode != YTMULyricsPanelLayoutModeCompact && [self ytmu_isImmersive]) [self setNeedsLayout];
-    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact) {
-        UIImage *artwork = YTMULyricsPageNowPlayingArtwork(CGSizeMake(96.0, 96.0));
-        self.artworkImageView.image = artwork;
-        self.artworkImageView.backgroundColor = artwork ? [UIColor clearColor] : [[UIColor whiteColor] colorWithAlphaComponent:0.10];
-        self.artworkDisplayKey = nil;
-        return;
-    }
+    if (textChanged && [self ytmu_isImmersive]) [self setNeedsLayout];
 
-    // Large layout: the cover is shown big, so prefer the full-resolution
-    // thumbnail from the player response; until it arrives (or when there
-    // is none) use the lock-screen artwork.
+    // The cover is shown big (and blurred into the backdrop), so prefer the
+    // full-resolution thumbnail from the player response; until it arrives
+    // (or when there is none) use the lock-screen artwork.
     [self ytmu_refreshHighResArtwork];
     UIImage *image = self.highResArtwork;
     NSString *displayKey = nil;
@@ -688,12 +586,12 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
     YTMULyricsArtworkLoader *loader = [YTMULyricsArtworkLoader sharedLoader];
     self.highResArtwork = [loader cachedImageForKey:key];
     if (self.highResArtwork) return;
-    __weak YTMULyricsTabOverlayView *weakSelf = self;
+    __weak YTMULyricsPanelView *weakSelf = self;
     [loader loadImageForKey:key url:url completion:^(UIImage *image) {
-        YTMULyricsTabOverlayView *strongSelf = weakSelf;
+        YTMULyricsPanelView *strongSelf = weakSelf;
         if (!strongSelf || !image || ![strongSelf.highResArtworkURL isEqualToString:key]) return;
         strongSelf.highResArtwork = image;
-        if (strongSelf.layoutMode != YTMULyricsPanelLayoutModeCompact) [strongSelf ytmu_updateNowPlayingHeader];
+        [strongSelf ytmu_updateNowPlayingHeader];
     }];
 }
 
@@ -1134,13 +1032,9 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 }
 
 - (void)ytmu_presentLyricsMenu:(UIButton *)sender {
-    // The large-layout switch shows wherever a large layout could apply, so
-    // it can be turned back on; its style rows only while it is in use.
-    BOOL regularCapable = self.wideLayoutAllowed && YTMULyricsPanelSizeIsRegular(self.bounds.size);
-    BOOL regular = self.layoutMode != YTMULyricsPanelLayoutModeCompact;
     // The phone puts its player away by itself: no lyrics-only switch.
-    BOOL lyricsOnly = regular && self.layoutMode != YTMULyricsPanelLayoutModePhone;
-    NSUInteger rows = 6 + (regularCapable ? 1 : 0) + (regular ? 3 : 0) + (lyricsOnly ? 1 : 0) + (self.wideLayoutAllowed ? 1 : 0);
+    BOOL lyricsOnly = self.layoutMode != YTMULyricsPanelLayoutModePhone;
+    NSUInteger rows = 10 + (lyricsOnly ? 1 : 0);
     [self ytmu_prepareSheetWithHeight:52.0 + 48.0 * (CGFloat)rows title:YTMULyricsPageLocalized(@"LYRICS_PANEL_TITLE", @"Lyrics")];
     CGFloat y = 46.0;
     NSString *source = YTMULyricsPageString(@"lyricsPreferredSource", @"auto");
@@ -1156,25 +1050,17 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     y += 48.0;
     [self ytmu_addSwitchRowAtY:y symbol:@"clock" title:YTMULyricsPageLocalized(@"LYRICS_TIMECODES", @"Timecodes") on:YTMULyricsPageBoolDefault(@"lyricsShowTimeCodes", NO) tag:2];
     y += 48.0;
-    if (regularCapable) {
-        [self ytmu_addSwitchRowAtY:y symbol:@"rectangle.split.2x1" title:YTMULyricsPageLocalized(@"LYRICS_WIDE_LAYOUT", @"Large-screen layout") on:YTMULyricsPageBoolDefault(YTMULyricsWideLayoutKey, YES) tag:4];
-        y += 48.0;
-    }
-    if (regular) {
-        [self ytmu_addSheetRowAtY:y symbol:@"text.aligncenter" title:YTMULyricsPageLocalized(@"LYRICS_ALIGNMENT", @"Lyrics alignment") value:[self ytmu_alignmentTitle] enabled:YES target:self action:@selector(ytmu_cycleWideAlignment:) accessory:YTMULyricsSheetAccessoryCycle];
-        y += 48.0;
-        [self ytmu_addSheetRowAtY:y symbol:@"photo" title:YTMULyricsPageLocalized(@"LYRICS_BACKGROUND", @"Background") value:[self ytmu_backgroundTitle] enabled:YES target:self action:@selector(ytmu_cycleWideBackground:) accessory:YTMULyricsSheetAccessoryCycle];
-        y += 48.0;
-        [self ytmu_addSwitchRowAtY:y symbol:@"playpause" title:YTMULyricsPageLocalized(@"LYRICS_PLAYER_CONTROLS", @"Player controls") on:YTMULyricsPageBoolDefault(YTMULyricsWideControlsKey, YES) tag:5];
-        y += 48.0;
-    }
+    [self ytmu_addSheetRowAtY:y symbol:@"text.aligncenter" title:YTMULyricsPageLocalized(@"LYRICS_ALIGNMENT", @"Lyrics alignment") value:[self ytmu_alignmentTitle] enabled:YES target:self action:@selector(ytmu_cycleWideAlignment:) accessory:YTMULyricsSheetAccessoryCycle];
+    y += 48.0;
+    [self ytmu_addSheetRowAtY:y symbol:@"photo" title:YTMULyricsPageLocalized(@"LYRICS_BACKGROUND", @"Background") value:[self ytmu_backgroundTitle] enabled:YES target:self action:@selector(ytmu_cycleWideBackground:) accessory:YTMULyricsSheetAccessoryCycle];
+    y += 48.0;
+    [self ytmu_addSwitchRowAtY:y symbol:@"playpause" title:YTMULyricsPageLocalized(@"LYRICS_PLAYER_CONTROLS", @"Player controls") on:YTMULyricsPageBoolDefault(YTMULyricsWideControlsKey, YES) tag:5];
+    y += 48.0;
     if (lyricsOnly) {
         [self ytmu_addSwitchRowAtY:y symbol:@"arrow.up.left.and.arrow.down.right" title:YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only") on:YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO) tag:6];
         y += 48.0;
     }
-    if (self.wideLayoutAllowed) {
-        [self ytmu_addSwitchRowAtY:y symbol:@"sun.max" title:YTMULyricsPageLocalized(@"LYRICS_KEEP_SCREEN_ON", @"Keep screen on") on:YTMULyricsPageBoolDefault(YTMULyricsKeepScreenOnKey, NO) tag:7];
-    }
+    [self ytmu_addSwitchRowAtY:y symbol:@"sun.max" title:YTMULyricsPageLocalized(@"LYRICS_KEEP_SCREEN_ON", @"Keep screen on") on:YTMULyricsPageBoolDefault(YTMULyricsKeepScreenOnKey, NO) tag:7];
     // Back from one of its pages: where the menu was left.
     if (self.restoreMenuScroll && [self.sheetContentView isKindOfClass:[UIScrollView class]]) {
         UIScrollView *menu = (UIScrollView *)self.sheetContentView;
@@ -1331,8 +1217,6 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
         YTMULyricsPageSetSetting(@"lyricsShowTimeCodes", @(sender.on));
     } else if (sender.tag == 3) {
         YTMULyricsPageSetSetting(@"lyricsFocusBlur", @(sender.on));
-    } else if (sender.tag == 4) {
-        YTMULyricsPageSetSetting(YTMULyricsWideLayoutKey, @(sender.on));
     } else if (sender.tag == 5) {
         YTMULyricsPageSetSetting(YTMULyricsWideControlsKey, @(sender.on));
     } else if (sender.tag == 6) {
@@ -1347,7 +1231,6 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     if (sender.tag >= (NSInteger)options.count) return;
     NSString *key = options[(NSUInteger)sender.tag][@"key"];
     YTMULyricsPageSetSetting(@"lyricsPreferredSource", key);
-    [self ytmu_updateSourceButtons];
     // Opened from the menu: back to it, showing the new source.
     if (self.sheetBackButton) [self ytmu_sheetBack];
     else [self ytmu_dismissSheet];
@@ -1440,12 +1323,12 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     }
     if ([key isEqualToString:YTMULyricsKeepScreenOnKey]) return;   // the panel controller's
     if ([key isEqualToString:@"lyricsTranslationEnabled"]) [self ytmu_updateToolButtonStates];
-    if ([@[YTMULyricsWideLayoutKey, YTMULyricsWideAlignmentKey, YTMULyricsWideBackgroundKey,
+    if ([@[YTMULyricsWideAlignmentKey, YTMULyricsWideBackgroundKey,
            YTMULyricsWideControlsKey, YTMULyricsWideImmersiveKey] containsObject:key ?: @""]) {
         [self ytmu_wideSettingDidChange:key];
         return;
     }
-    [self ytmu_renderTabOverlay];
+    [self ytmu_renderLyrics];
 }
 
 - (void)ytmu_applyTimingOffsetChange {
@@ -1454,81 +1337,16 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     }
 }
 
-- (void)ytmu_layoutSourceButtons {
-    CGFloat x = 0.0;
-    for (UIButton *button in self.sourceButtons) {
-        [button sizeToFit];
-        CGFloat width = MAX(64.0, button.bounds.size.width + 22.0);
-        button.frame = CGRectMake(x, 2.0, width, 30.0);
-        x += width + 8.0;
-    }
-    self.sourceScrollView.contentSize = CGSizeMake(MAX(x, self.sourceScrollView.bounds.size.width + 1.0), self.sourceScrollView.bounds.size.height);
-}
-
-- (void)ytmu_updateSourceButtons {
-    NSString *selected = YTMULyricsPageString(@"lyricsPreferredSource", @"auto");
-    NSArray *options = YTMULyricsPageSourceOptions();
-    for (UIButton *button in self.sourceButtons) {
-        NSString *key = button.tag < options.count ? options[button.tag][@"key"] : @"";
-        BOOL active = [key isEqualToString:selected];
-        UIColor *titleColor = active ? [UIColor whiteColor] : [[UIColor whiteColor] colorWithAlphaComponent:0.66];
-        UIColor *background = active ? [[UIColor whiteColor] colorWithAlphaComponent:0.22] : [[UIColor whiteColor] colorWithAlphaComponent:0.10];
-        [button setTitleColor:titleColor forState:UIControlStateNormal];
-        button.backgroundColor = background;
-    }
-}
-
-- (void)ytmu_scrollSourceButtonIntoView:(UIButton *)button animated:(BOOL)animated {
-    if (!button || !self.sourceScrollView) return;
-    [self.sourceScrollView scrollRectToVisible:CGRectInset(button.frame, -18.0, 0.0) animated:animated];
-}
-
-- (void)ytmu_selectLyricsSource:(UIButton *)sender {
-    NSArray *options = YTMULyricsPageSourceOptions();
-    if (sender.tag >= options.count) return;
-    NSString *key = options[sender.tag][@"key"];
-    YTMULyricsPageSetSetting(@"lyricsPreferredSource", key);
-    [self ytmu_updateSourceButtons];
-    [self ytmu_scrollSourceButtonIntoView:sender animated:YES];
-    YTMULyricsLog(@"lyrics tab source selected=%@", YTMULyricsPageSourceTitle(key));
-}
-
-- (void)ytmu_cycleLyricsSource:(UISwipeGestureRecognizer *)gesture {
-    NSArray *options = YTMULyricsPageSourceOptions();
-    if (!options.count) return;
-    NSString *selected = YTMULyricsPageString(@"lyricsPreferredSource", @"auto");
-    NSInteger index = (NSInteger)YTMULyricsPageSourceIndex(selected);
-    if (gesture.direction == UISwipeGestureRecognizerDirectionLeft) {
-        index = (index + 1) % (NSInteger)options.count;
-    } else if (gesture.direction == UISwipeGestureRecognizerDirectionRight) {
-        index = (index - 1 + (NSInteger)options.count) % (NSInteger)options.count;
-    }
-    NSString *key = options[(NSUInteger)index][@"key"];
-    YTMULyricsPageSetSetting(@"lyricsPreferredSource", key);
-    [self ytmu_updateSourceButtons];
-    [self ytmu_layoutSourceButtons];
-    if ((NSUInteger)index < self.sourceButtons.count) {
-        [self ytmu_scrollSourceButtonIntoView:self.sourceButtons[(NSUInteger)index] animated:YES];
-    }
-    YTMULyricsLog(@"lyrics tab source swiped=%@", YTMULyricsPageSourceTitle(key));
-}
-
-#pragma mark - Large-screen layout
-
-- (YTMULyricsPanelLayoutMode)ytmu_resolvedLayoutMode {
-    if (!self.wideLayoutAllowed) return YTMULyricsPanelLayoutModeCompact;
-    return YTMULyricsPanelLayoutModeForSize(self.bounds.size, YTMULyricsPageBoolDefault(YTMULyricsWideLayoutKey, YES));
-}
+#pragma mark - Layout
 
 // The lyrics-only setting. The phone in portrait has none: it puts its
 // player away by itself (playerHidden).
 - (BOOL)ytmu_isImmersive {
-    return self.layoutMode != YTMULyricsPanelLayoutModeCompact && self.layoutMode != YTMULyricsPanelLayoutModePhone &&
-           YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO);
+    return self.layoutMode != YTMULyricsPanelLayoutModePhone && YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO);
 }
 
 - (BOOL)ytmu_showsControls {
-    return self.layoutMode != YTMULyricsPanelLayoutModeCompact && ![self ytmu_isImmersive] && YTMULyricsPageBoolDefault(YTMULyricsWideControlsKey, YES);
+    return ![self ytmu_isImmersive] && YTMULyricsPageBoolDefault(YTMULyricsWideControlsKey, YES);
 }
 
 - (NSString *)ytmu_backgroundStyle {
@@ -1537,12 +1355,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     return @"artwork";
 }
 
-- (NSTextAlignment)ytmu_lyricsAlignmentSetting {
-    return [YTMULyricsPageString(YTMULyricsWideAlignmentKey, @"left") isEqualToString:@"center"] ? NSTextAlignmentCenter : NSTextAlignmentLeft;
-}
-
 - (NSTextAlignment)ytmu_lyricsAlignment {
-    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact) return NSTextAlignmentNatural;
     return [YTMULyricsPageString(YTMULyricsWideAlignmentKey, @"left") isEqualToString:@"center"] ? NSTextAlignmentCenter : NSTextAlignmentLeft;
 }
 
@@ -1556,32 +1369,25 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     self.queueView.nowPlayingViewController = nowPlayingViewController;
 }
 
-// Visibility and styling that depend on the layout mode and the wide
-// settings; frames are set by -ytmu_layoutRegular / -ytmu_layoutCompact.
+// Visibility and styling that depend on the layout mode and the panel's
+// settings; frames are set by -ytmu_layoutPanel.
 - (void)ytmu_applyLayoutStyle {
-    BOOL regular = self.layoutMode != YTMULyricsPanelLayoutModeCompact;
     BOOL phone = self.layoutMode == YTMULyricsPanelLayoutModePhone;
     BOOL anyPhone = YTMULyricsPanelLayoutModeIsPhone(self.layoutMode);
     BOOL immersive = [self ytmu_isImmersive];
     NSString *backgroundStyle = [self ytmu_backgroundStyle];
-    BOOL backdrop = regular && ![backgroundStyle isEqualToString:@"solid"];
-    BOOL blobs = regular && [backgroundStyle isEqualToString:@"animated"];
+    BOOL backdrop = ![backgroundStyle isEqualToString:@"solid"];
+    BOOL blobs = [backgroundStyle isEqualToString:@"animated"];
     NSTextAlignment alignment = [self ytmu_lyricsAlignment];
 
     self.backgroundImageView.hidden = !backdrop;
     for (UIImageView *blob in self.backdropBlobViews) blob.superview.hidden = !blobs;
-    // Plain keeps the dim's gentle darkening toward the bottom.
-    self.backgroundDimView.hidden = !regular;
-    self.artworkShadowView.hidden = !regular || immersive || phone;
-    self.headerSeparatorView.hidden = regular;
+    self.artworkShadowView.hidden = immersive || phone;
     // A phone has volume buttons, and its AirPlay sits among the tools.
     self.controlsView.showsVolume = !anyPhone;
     self.controlsView.showsRoute = !anyPhone;
     self.controlsView.hidden = ![self ytmu_showsControls];
-    for (UIButton *button in @[self.sourceChipButton, self.textSizeChipButton, self.translateButton]) {
-        button.hidden = !regular;
-    }
-    self.immersiveButton.hidden = !regular || phone;
+    self.immersiveButton.hidden = phone;
     self.routeButtonView.hidden = !anyPhone;
     // The phone's bottom row has bigger buttons.
     CGFloat symbolSize = phone ? 16.0 : 14.0;
@@ -1598,12 +1404,9 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
         self.playerHideTimer = nil;
         self.playerHidden = NO;
     }
-    self.queueView.hidden = !regular || !self.showingQueue;
-    self.grabberButton.hidden = !regular;
-    self.dismissPan.enabled = regular;
+    self.queueView.hidden = !self.showingQueue;
     self.queueView.nowPlayingViewController = self.nowPlayingViewController;
     self.queueView.playerViewController = [self ytmu_player];
-    if (!regular && self.showingQueue) [self ytmu_setShowingQueue:NO animated:NO];
     [self ytmu_updateQueueAvailability];
     self.controlsView.transportTarget = self.nowPlayingViewController;
     self.controlsView.playerViewController = [self ytmu_player];
@@ -1612,7 +1415,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 
     // The cover toggles lyrics-only; the phone's small one brings its
     // player back, which VoiceOver never puts away.
-    BOOL coverIsButton = regular && !phone;
+    BOOL coverIsButton = !phone;
     self.artworkImageView.isAccessibilityElement = coverIsButton;
     self.artworkImageView.accessibilityTraits = coverIsButton ? UIAccessibilityTraitButton | UIAccessibilityTraitImage : UIAccessibilityTraitNone;
     self.artworkImageView.accessibilityLabel = coverIsButton ? YTMULyricsPageLocalized(@"LYRICS_IMMERSIVE", @"Lyrics only") : nil;
@@ -1620,46 +1423,8 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     self.syncedLyricsView.fontScale = YTMULyricsPanelFontScale(self.layoutMode, immersive);
     self.syncedLyricsView.lineAlignment = alignment;
     self.syncedLyricsView.followAnchor = YTMULyricsPanelFollowAnchor(self.layoutMode, immersive);
-    self.syncedLyricsView.fadesEdges = regular;
-    // Apple Music sets every line bold and lets brightness and blur mark
-    // the current one.
-    self.syncedLyricsView.boldLines = regular;
     self.attributionLabel.textAlignment = alignment == NSTextAlignmentCenter ? NSTextAlignmentCenter : NSTextAlignmentNatural;
 
-    if (regular) {
-        // The ⋯ button joins the title row as a small round button.
-        UIImage *menuImage = nil;
-        if (@available(iOS 13.0, *)) menuImage = [UIImage systemImageNamed:@"ellipsis" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13.0 weight:UIImageSymbolWeightBold]];
-        if (menuImage) [self.menuButton setImage:menuImage forState:UIControlStateNormal];
-        self.menuButton.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.16];
-        self.menuButton.layer.cornerRadius = 15.0;
-        self.nowPlayingTitleLabel.adjustsFontSizeToFitWidth = NO;
-        self.nowPlayingArtistLabel.adjustsFontSizeToFitWidth = NO;
-        self.nowPlayingTitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-        self.nowPlayingArtistLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-        self.nowPlayingArtistLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.6];
-        self.attributionLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.42];
-    } else {
-        // Back to the phone look.
-        UIImage *menuImage = nil;
-        if (@available(iOS 13.0, *)) menuImage = [UIImage systemImageNamed:@"ellipsis"];
-        if (menuImage) [self.menuButton setImage:menuImage forState:UIControlStateNormal];
-        self.menuButton.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.12];
-        self.menuButton.layer.cornerRadius = 17.0;
-        self.artworkImageView.layer.cornerRadius = 8.0;
-        self.nowPlayingTitleLabel.font = [UIFont systemFontOfSize:18.0 weight:UIFontWeightBold];
-        self.nowPlayingArtistLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
-        self.nowPlayingTitleLabel.textAlignment = NSTextAlignmentNatural;
-        self.nowPlayingArtistLabel.textAlignment = NSTextAlignmentNatural;
-        self.nowPlayingTitleLabel.adjustsFontSizeToFitWidth = YES;
-        self.nowPlayingArtistLabel.adjustsFontSizeToFitWidth = YES;
-        self.nowPlayingArtistLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.66];
-        self.attributionLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.58];
-        self.backgroundImageView.image = nil;
-        for (UIImageView *blob in self.backdropBlobViews) blob.image = nil;
-        self.highResArtwork = nil;
-        self.highResArtworkURL = nil;
-    }
     [self ytmu_updateBackdropAnimation];
     [self ytmu_updateNowPlayingTimer];
     [self ytmu_updateNowPlayingHeader];
@@ -1668,7 +1433,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     if (phone) [self ytmu_schedulePlayerHide];
 }
 
-- (void)ytmu_layoutRegular {
+- (void)ytmu_layoutPanel {
     UIEdgeInsets safe = UIEdgeInsetsZero;
     if (@available(iOS 11.0, *)) safe = self.safeAreaInsets;
     BOOL immersive = [self ytmu_isImmersive];
@@ -1728,8 +1493,6 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
         menu.origin.x = MIN(menu.origin.x, CGRectGetMinX(titleFrame) + textW + 10.0);
         self.menuButton.frame = menu;
     }
-    self.headerSeparatorView.frame = CGRectZero;
-    self.sourceScrollView.frame = CGRectZero;
     self.controlsView.frame = spec.controlsFrame;
     NSArray<UIButton *> *tools = @[self.sourceChipButton, self.textSizeChipButton, self.translateButton, self.queueButton];
     for (NSUInteger idx = 0; idx < tools.count && idx < spec.toolButtonFrames.count; idx++) {
@@ -1776,7 +1539,6 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     button.layer.cornerRadius = 8.0;
     if (@available(iOS 13.0, *)) button.layer.cornerCurve = kCACornerCurveContinuous;
     button.clipsToBounds = YES;
-    button.hidden = YES;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     YTMULyricsEnablePointerEffect(button);
     [self addSubview:button];
@@ -1834,8 +1596,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 
 // The queue button only shows when there is a queue to show.
 - (void)ytmu_updateQueueAvailability {
-    BOOL regular = self.layoutMode != YTMULyricsPanelLayoutModeCompact;
-    BOOL available = regular && [self.queueView updateAvailability];
+    BOOL available = [self.queueView updateAvailability];
     // The phone's row spreads the buttons it shows.
     if (self.queueButton.hidden == available && self.layoutMode == YTMULyricsPanelLayoutModePhone) [self setNeedsLayout];
     self.queueButton.hidden = !available;
@@ -1843,7 +1604,6 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 }
 
 - (void)ytmu_toggleQueue {
-    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact) return;
     if (!self.showingQueue && ![self.queueView updateAvailability]) {
         self.queueButton.hidden = YES;
         return;
@@ -1923,7 +1683,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
     if (gestureRecognizer != self.dismissPan) return YES;
-    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact || self.sheetContentView) return NO;
+    if (self.sheetContentView) return NO;
     // Downward and more down than sideways.
     CGPoint velocity = [self.dismissPan velocityInView:self];
     return velocity.y > 0.0 && fabs(velocity.y) > fabs(velocity.x);
@@ -1949,12 +1709,10 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
                         (id)[[UIColor blackColor] colorWithAlphaComponent:MIN(0.88, 0.52 + extra)].CGColor];
 }
 
-// Behind everything: the Plain colour, a dark blue-black under a cover
-// backdrop (seen only at its edges), the phone panel's own colour.
+// Behind everything: the Plain colour, or a dark blue-black under a cover
+// backdrop (seen only at its edges).
 - (void)ytmu_applyBackdropColor {
-    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact) {
-        self.backgroundColor = [UIColor colorWithRed:0.035 green:0.095 blue:0.135 alpha:0.99];
-    } else if ([[self ytmu_backgroundStyle] isEqualToString:@"solid"] && self.plainBackdropColor) {
+    if ([[self ytmu_backgroundStyle] isEqualToString:@"solid"] && self.plainBackdropColor) {
         self.backgroundColor = self.plainBackdropColor;
     } else {
         self.backgroundColor = [UIColor colorWithRed:0.030 green:0.040 blue:0.060 alpha:1.0];
@@ -1971,17 +1729,11 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 }
 
 - (void)ytmu_toggleImmersive {
-    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact || self.layoutMode == YTMULyricsPanelLayoutModePhone) return;
+    if (self.layoutMode == YTMULyricsPanelLayoutModePhone) return;
     YTMULyricsPageSetSetting(YTMULyricsWideImmersiveKey, @(!YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO)));
 }
 
 - (void)ytmu_wideSettingDidChange:(NSString *)key {
-    if ([key isEqualToString:YTMULyricsWideLayoutKey]) {
-        [self setNeedsLayout];
-        [self layoutIfNeeded];
-        return;
-    }
-    if (self.layoutMode == YTMULyricsPanelLayoutModeCompact) return;
     BOOL animate = self.window != nil && ([key isEqualToString:YTMULyricsWideImmersiveKey] || [key isEqualToString:YTMULyricsWideControlsKey]);
     if (animate) {
         NSArray<UIView *> *animated = @[self.controlsView, self.artworkShadowView];
@@ -2004,7 +1756,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
             // Before the layout, which puts a phone's away player back out
             // of sight.
             for (UIView *view in appearing) view.alpha = 1.0;
-            [self ytmu_layoutRegular];
+            [self ytmu_layoutPanel];
             [self.syncedLyricsView layoutIfNeeded];
         } completion:nil];
     } else {
@@ -2013,11 +1765,11 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
         [self layoutIfNeeded];
     }
     self.lastRenderSignature = nil;
-    [self ytmu_renderTabOverlay];
+    [self ytmu_renderLyrics];
 }
 
 - (NSString *)ytmu_alignmentTitle {
-    return [self ytmu_lyricsAlignmentSetting] == NSTextAlignmentCenter
+    return [self ytmu_lyricsAlignment] == NSTextAlignmentCenter
         ? YTMULyricsPageLocalized(@"LYRICS_ALIGN_CENTER", @"Centered")
         : YTMULyricsPageLocalized(@"LYRICS_ALIGN_LEFT", @"Left");
 }
@@ -2035,7 +1787,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 }
 
 - (void)ytmu_cycleWideAlignment:(UIButton *)row {
-    BOOL centered = [self ytmu_lyricsAlignmentSetting] == NSTextAlignmentCenter;
+    BOOL centered = [self ytmu_lyricsAlignment] == NSTextAlignmentCenter;
     YTMULyricsPageSetSetting(YTMULyricsWideAlignmentKey, centered ? @"left" : @"center");
     [self ytmu_setSheetRow:row value:[self ytmu_alignmentTitle]];
 }
@@ -2127,11 +1879,11 @@ static NSString *const YTMULyricsBlobBreathKey = @"ytmu.blobBreath";
     }
 }
 
-// In the large layout the title and cover are prominent, and YouTube Music
-// updates the lock-screen info a moment after a song change: poll it once
-// a second while on screen instead of trusting one notification.
+// The title and cover are prominent, and YouTube Music updates the
+// lock-screen info a moment after a song change: poll it once a second
+// while on screen instead of trusting one notification.
 - (void)ytmu_updateNowPlayingTimer {
-    BOOL wanted = self.window != nil && self.layoutMode != YTMULyricsPanelLayoutModeCompact;
+    BOOL wanted = self.window != nil;
     if (wanted && !self.nowPlayingTimer) {
         self.nowPlayingTimer = [NSTimer timerWithTimeInterval:1.0
                                                        target:[YTMUWeakProxy proxyWithTarget:self]
@@ -2147,7 +1899,7 @@ static NSString *const YTMULyricsBlobBreathKey = @"ytmu.blobBreath";
 }
 
 - (void)ytmu_nowPlayingTick:(NSTimer *)timer {
-    if (!self.window || self.layoutMode == YTMULyricsPanelLayoutModeCompact) {
+    if (!self.window) {
         [self ytmu_updateNowPlayingTimer];
         return;
     }
@@ -2221,7 +1973,7 @@ static NSString *const YTMULyricsBlobBreathKey = @"ytmu.blobBreath";
     if (hidden != self.playerHidden) {
         self.playerHidden = hidden;
         void (^changes)(void) = ^{
-            [self ytmu_layoutRegular];
+            [self ytmu_layoutPanel];
             [self.syncedLyricsView layoutIfNeeded];
         };
         if (animated && self.window) {

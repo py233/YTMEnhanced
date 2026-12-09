@@ -5,11 +5,8 @@ NS_ASSUME_NONNULL_BEGIN
 // Which arrangement the lyrics panel uses. The choice is made from the
 // panel's own size, never from the device model: an iPad in landscape is
 // wide, an iPad in portrait is tall, a phone-sized panel gets the phone
-// layouts (an iPad's narrow split view too). Compact is the original
-// layout: the player tab's overlay, and every panel while the large layout
-// is switched off.
+// layouts (an iPad's narrow split view too).
 typedef NS_ENUM(NSInteger, YTMULyricsPanelLayoutMode) {
-    YTMULyricsPanelLayoutModeCompact = 0,
     YTMULyricsPanelLayoutModeWide,        // cover + player on the left, lyrics on the right
     YTMULyricsPanelLayoutModeTall,        // cover + player in a band on top, lyrics below
     YTMULyricsPanelLayoutModePhone,       // header row on top, lyrics, player and tools at the bottom
@@ -18,11 +15,11 @@ typedef NS_ENUM(NSInteger, YTMULyricsPanelLayoutMode) {
 
 // Smallest panel that gets a wide or tall layout. 700 × 600 points admits
 // every iPad (the mini is 744 wide in portrait, 744 tall in landscape) and
-// keeps every iPhone, in either orientation, compact.
+// gives every iPhone, in either orientation, a phone layout.
 extern const CGFloat YTMULyricsPanelRegularMinWidth;
 extern const CGFloat YTMULyricsPanelRegularMinHeight;
 
-YTMULyricsPanelLayoutMode YTMULyricsPanelLayoutModeForSize(CGSize size, BOOL wideLayoutEnabled);
+YTMULyricsPanelLayoutMode YTMULyricsPanelLayoutModeForSize(CGSize size);
 BOOL YTMULyricsPanelSizeIsRegular(CGSize size);
 // Wide or Tall: the iPad layouts, whose menus open as cards.
 BOOL YTMULyricsPanelLayoutModeIsLarge(YTMULyricsPanelLayoutMode mode);
@@ -30,7 +27,6 @@ BOOL YTMULyricsPanelLayoutModeIsLarge(YTMULyricsPanelLayoutMode mode);
 BOOL YTMULyricsPanelLayoutModeIsPhone(YTMULyricsPanelLayoutMode mode);
 
 // Settings keys (seeded in YTMUSettingsBuiltInDefaults).
-extern NSString *const YTMULyricsWideLayoutKey;        // BOOL, default YES
 extern NSString *const YTMULyricsWideAlignmentKey;     // "left" | "center", default "left"
 extern NSString *const YTMULyricsWideBackgroundKey;    // "artwork" | "animated" | "solid", default "artwork"
 extern NSString *const YTMULyricsWideControlsKey;      // BOOL, default YES
@@ -40,9 +36,8 @@ extern NSString *const YTMULyricsKeepScreenOnKey;      // BOOL, default NO
 // How much the lyrics grow over the user's font size in each layout.
 CGFloat YTMULyricsPanelFontScale(YTMULyricsPanelLayoutMode mode, BOOL immersive);
 
-// Where the active lyric line sits in the lyrics view (0 top … 1 bottom).
-// Every layout but Compact reads from higher up the page, as Apple Music
-// does.
+// Where the active lyric line sits in the lyrics view (0 top … 1 bottom):
+// above the middle, as in Apple Music.
 CGFloat YTMULyricsPanelFollowAnchor(YTMULyricsPanelLayoutMode mode, BOOL immersive);
 
 // The square tool buttons stacked at the top right of the lyrics: lyrics

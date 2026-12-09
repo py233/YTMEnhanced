@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "Source code";
 "SOURCE_CODE_DESC" = "Take a look at the code";
 
-"CLOSE" = "Close";
 "WARNING" = "Warning";
 "LOGIN_INFO" = "App restart required after signing into your Google account";
 "RETRY_LOGIN" = "Workaround activated.\n\nPlease try again.";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "Timing offset";
 "LYRICS_FOCUS_BLUR" = "Focus blur";
 "LYRICS_TIMECODES" = "Timecodes";
-"LYRICS_WIDE_LAYOUT" = "Large-screen layout";
 "LYRICS_ALIGNMENT" = "Lyrics alignment";
 "LYRICS_ALIGN_CENTER" = "Centered";
 "LYRICS_ALIGN_LEFT" = "Left";

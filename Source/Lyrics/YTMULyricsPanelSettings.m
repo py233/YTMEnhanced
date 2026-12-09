@@ -78,10 +78,6 @@ BOOL YTMULyricsHasOfficialForCurrentSong(void) {
 // frame off the dataSource, with no UI-side cache writes.)
 
 
-BOOL YTMULyricsPageReplacementEnabled(void) {
-    return YTMULyricsPageCustomSourceEnabled();
-}
-
 BOOL YTMULyricsPageCustomSourceEnabled(void) {
     NSDictionary *settings = YTMULyricsPageSettings();
     return [settings[@"YTMUltimateIsEnabled"] boolValue] &&
@@ -122,14 +118,6 @@ NSString *YTMULyricsPageSourceTitle(NSString *key) {
         if ([option[@"key"] isEqualToString:key]) return option[@"title"];
     }
     return key.length ? key : YTMULyricsPageLocalized(@"LYRICS_SOURCE_AUTO", @"Auto");
-}
-
-NSUInteger YTMULyricsPageSourceIndex(NSString *key) {
-    NSArray *options = YTMULyricsPageSourceOptions();
-    for (NSUInteger idx = 0; idx < options.count; idx++) {
-        if ([options[idx][@"key"] isEqualToString:key]) return idx;
-    }
-    return 0;
 }
 
 NSString *YTMULyricsPageNowPlayingTitle(void) {

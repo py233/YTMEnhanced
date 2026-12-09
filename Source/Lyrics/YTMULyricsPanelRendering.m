@@ -56,11 +56,6 @@ NSString *YTMULyricsPageLineText(NSString *text) {
     return @"♪";
 }
 
-UIColor *YTMULyricsPageSecondaryTextColor(void) {
-    if (@available(iOS 13.0, *)) return [UIColor secondaryLabelColor];
-    return [[UIColor whiteColor] colorWithAlphaComponent:0.58];
-}
-
 NSAttributedString *YTMULyricsPageAttributedText(UITextView *textView, NSString *fallbackText) {
     YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
     UIColor *primary = textView.textColor ?: [UIColor labelColor];

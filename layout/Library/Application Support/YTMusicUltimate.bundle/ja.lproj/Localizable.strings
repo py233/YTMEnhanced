@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "ソースコード";
 "SOURCE_CODE_DESC" = "コードを表示する";
 
-"CLOSE" = "閉じる";
 "WARNING" = "警告";
 "LOGIN_INFO" = "App restart required after successful signing into Google account";
 "RETRY_LOGIN" = "回避策を有効にしました。\n\nもう一度お試しください。";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "タイミング調整";
 "LYRICS_FOCUS_BLUR" = "フォーカスぼかし";
 "LYRICS_TIMECODES" = "タイムコード";
-"LYRICS_WIDE_LAYOUT" = "大画面レイアウト";
 "LYRICS_ALIGNMENT" = "歌詞の配置";
 "LYRICS_ALIGN_CENTER" = "中央揃え";
 "LYRICS_ALIGN_LEFT" = "左揃え";

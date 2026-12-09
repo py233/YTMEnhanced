@@ -1,16 +1,9 @@
 #import <UIKit/UIKit.h>
-#import <MediaPlayer/MediaPlayer.h>
 #import <objc/runtime.h>
-#import "Headers/Localization.h"
 #import "Headers/YTPlayerViewController.h"
-#import "Headers/YTIFormattedString.h"
 #import "Lyrics/YTMULyricsManager.h"
 #import "Lyrics/YTMULyricsPlaybackState.h"
-#import "Lyrics/YTMUSyncedLyricsView.h"
-#import "Lyrics/YTMULyricsTextProcessor.h"
-#import "Translation/YTMUTranslationTypes.h"
 #import "Lyrics/YTMULyricsPanelSupport.h"
-#import "Lyrics/YTMULyricsTabOverlayView.h"
 #import "Lyrics/YTMULyricsPanelViewController.h"
 #import "Lyrics/YTMULyricsNowPlayingControlsView.h"
 #import "Utils/YTMUKVC.h"
@@ -25,61 +18,20 @@ static UIViewController *YTMULyricsPageTopPresenter(UIViewController *controller
     return presenter;
 }
 
-@interface YTMPlayerTabViewController : UIViewController
-@property (retain, nonatomic) YTMULyricsTabOverlayView *ytmuLyricsTabOverlayView;
-- (void)ytmu_updateLyricsTabOverlay;
-@end
-
-%hook YTMPlayerTabViewController
-
-%property (retain, nonatomic) YTMULyricsTabOverlayView *ytmuLyricsTabOverlayView;
-
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
-    [self ytmu_updateLyricsTabOverlay];
+// Opens the lyrics panel over the screen `source` is on. `nowPlaying` is the
+// app's YTMNowPlayingViewController when the caller knows it; the panel
+// looks for one itself otherwise.
+static void YTMULyricsPagePresentPanel(UIViewController *source, id nowPlaying) {
+    UIViewController *presenter = YTMULyricsPageTopPresenter(source);
+    if ([presenter isKindOfClass:[YTMULyricsPanelViewController class]]) return;
+    YTMULyricsPanelViewController *controller = [[YTMULyricsPanelViewController alloc] init];
+    controller.playerViewController = YTMULyricsPagePlayerFromCandidate(source) ?: [YTMULyricsPlaybackState sharedState].playerViewController;
+    // Play / pause / skip go through the app's own now-playing controller.
+    controller.nowPlayingViewController = nowPlaying;
+    controller.modalPresentationStyle = UIModalPresentationFullScreen;
+    [presenter presentViewController:controller animated:YES completion:nil];
+    YTMULyricsLog(@"lyrics panel presented from=%@", NSStringFromClass([presenter class]));
 }
-
-- (void)viewDidLayoutSubviews {
-    %orig;
-    [self ytmu_updateLyricsTabOverlay];
-}
-
-%new
-- (void)ytmu_updateLyricsTabOverlay {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [self ytmu_updateLyricsTabOverlay];
-        });
-        return;
-    }
-
-    BOOL tabSelected = NO;
-    CGFloat bottom = 0.0;
-    if (YTMULyricsPageReplacementEnabled()) {
-        YTMULyricsPageTabState(self.view, &tabSelected, &bottom);
-    }
-    BOOL selected = YTMULyricsPageReplacementEnabled() && tabSelected;
-    if (!selected) {
-        self.ytmuLyricsTabOverlayView.hidden = YES;
-        return;
-    }
-
-    if (!self.ytmuLyricsTabOverlayView) {
-        self.ytmuLyricsTabOverlayView = [[YTMULyricsTabOverlayView alloc] initWithFrame:CGRectZero];
-        [self.view addSubview:self.ytmuLyricsTabOverlayView];
-        YTMULyricsLog(@"lyrics tab overlay attached controller=%@", NSStringFromClass([self class]));
-    }
-
-    self.ytmuLyricsTabOverlayView.hidden = NO;
-    self.ytmuLyricsTabOverlayView.playerViewController = YTMULyricsPagePlayerFromCandidate(self) ?: [YTMULyricsPlaybackState sharedState].playerViewController;
-    self.ytmuLyricsTabOverlayView.frame = CGRectMake(0.0, 0.0, self.view.bounds.size.width, bottom);
-    self.ytmuLyricsTabOverlayView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleBottomMargin;
-    [self.view bringSubviewToFront:self.ytmuLyricsTabOverlayView];
-    [self.ytmuLyricsTabOverlayView ytmu_renderTabOverlay];
-    YTMULyricsPageHideOfficialActionsInView(self.view, self.ytmuLyricsTabOverlayView);
-}
-
-%end
 
 @interface YTIMusicLyricsRenderer : NSObject
 - (id)lyricsText;
@@ -847,8 +799,7 @@ static CFAbsoluteTime gChipVerdictAt;
 %new
 - (void)ytmu_openLyricsPanel:(id)sender {
     if (!YTMULyricsPageCustomSourceEnabled()) return;
-    UIViewController *presenter = YTMULyricsPageTopPresenter(self);
-    if ([presenter isKindOfClass:[YTMULyricsPanelViewController class]]) return;
+    if ([YTMULyricsPageTopPresenter(self) isKindOfClass:[YTMULyricsPanelViewController class]]) return;
 
     // Snapshot the action-bar scroll position before presenting so we
     // can restore it on dismiss. Tag the snapshot with the active
@@ -872,14 +823,7 @@ static CFAbsoluteTime gChipVerdictAt;
                       actionBar.bounds.size.width);
     }
 
-    YTMULyricsPanelViewController *controller = [[YTMULyricsPanelViewController alloc] init];
-    controller.playerViewController = YTMULyricsPagePlayerFromCandidate(self) ?: [YTMULyricsPlaybackState sharedState].playerViewController;
-    // Play / pause / skip in the wide layout go through the app's own
-    // now-playing controller, which is this one.
-    controller.nowPlayingViewController = self;
-    controller.modalPresentationStyle = UIModalPresentationFullScreen;
-    [presenter presentViewController:controller animated:YES completion:nil];
-    YTMULyricsLog(@"lyrics panel presented from=%@", NSStringFromClass([presenter class]));
+    YTMULyricsPagePresentPanel(self, self);
 }
 
 %end
@@ -958,289 +902,6 @@ extern BOOL YTMUDownloadHandleTap(ELMTouchCommandPropertiesHandler *handler, dis
     }
     if (YTMUDownloadHandleTap(self, ^{ %orig; })) return;
     %orig;
-}
-
-%end
-
-@interface YTFormattedStringLabel : UILabel
-@end
-
-@interface YTMLightweightMusicDescriptionShelfCell : UIView
-@property (retain, nonatomic) UITextView *lyrics;
-@property (retain, nonatomic) UIScrollView *ytmuSourceScrollView;
-@property (retain, nonatomic) NSArray *ytmuSourceButtons;
-@property (retain, nonatomic) UILabel *ytmuAttributionLabel;
-@property (copy, nonatomic) NSString *ytmuFallbackLyricsText;
-@property (copy, nonatomic) NSString *ytmuRenderSignature;
-- (void)ytmu_ensureLyricsReplacementViews;
-- (void)ytmu_renderLyricsPage;
-- (void)ytmu_layoutSourceButtons;
-- (void)ytmu_updateSourceButtons;
-- (void)ytmu_scrollSourceButtonIntoView:(UIButton *)button animated:(BOOL)animated;
-- (void)ytmu_selectLyricsSource:(UIButton *)sender;
-- (void)ytmu_cycleLyricsSource:(UISwipeGestureRecognizer *)gesture;
-- (void)ytmu_hideOfficialLyricsActions;
-@end
-
-%hook YTMLightweightMusicDescriptionShelfCell
-
-%property (retain, nonatomic) UITextView *lyrics;
-%property (retain, nonatomic) UIScrollView *ytmuSourceScrollView;
-%property (retain, nonatomic) NSArray *ytmuSourceButtons;
-%property (retain, nonatomic) UILabel *ytmuAttributionLabel;
-%property (copy, nonatomic) NSString *ytmuFallbackLyricsText;
-%property (copy, nonatomic) NSString *ytmuRenderSignature;
-
-- (id)initWithFrame:(CGRect)frame {
-    self = %orig;
-    if (self) {
-        [[NSNotificationCenter defaultCenter] addObserver:self
-                                                 selector:@selector(ytmu_renderLyricsPage)
-                                                     name:YTMULyricsDidUpdateNotification
-                                                   object:nil];
-        [[NSNotificationCenter defaultCenter] addObserver:self
-                                                 selector:@selector(ytmu_renderLyricsPage)
-                                                     name:YTMULyricsSettingsDidChangeNotification
-                                                   object:nil];
-        [self ytmu_ensureLyricsReplacementViews];
-    }
-    return self;
-}
-
-- (void)dealloc {
-    [[NSNotificationCenter defaultCenter] removeObserver:self];
-    %orig;
-}
-
-- (void)setRenderer:(id)renderer {
-    %orig;
-    [self ytmu_ensureLyricsReplacementViews];
-
-    YTFormattedStringLabel *officialLyrics = YTMUSafeValueForKey(self, @"_descriptionLabel");
-    self.ytmuFallbackLyricsText = officialLyrics.attributedText.string ?: officialLyrics.text ?: @"";
-
-    if (!YTMULyricsPageReplacementEnabled()) {
-        officialLyrics.hidden = NO;
-        self.lyrics.hidden = YES;
-        self.ytmuSourceScrollView.hidden = YES;
-        self.ytmuAttributionLabel.hidden = YES;
-        return;
-    }
-
-    officialLyrics.hidden = YES;
-    self.lyrics.hidden = NO;
-    self.ytmuSourceScrollView.hidden = NO;
-    self.ytmuAttributionLabel.hidden = NO;
-    [self ytmu_renderLyricsPage];
-    [self ytmu_hideOfficialLyricsActions];
-}
-
-- (void)layoutSubviews {
-    %orig;
-    if (!YTMULyricsPageReplacementEnabled()) return;
-    [self ytmu_ensureLyricsReplacementViews];
-
-    YTFormattedStringLabel *officialLyrics = YTMUSafeValueForKey(self, @"_descriptionLabel");
-
-    CGRect baseFrame = officialLyrics ? officialLyrics.frame : UIEdgeInsetsInsetRect(self.bounds, UIEdgeInsetsMake(12, 32, 24, 32));
-    CGFloat sourceHeight = 34.0;
-    CGFloat attributionHeight = self.ytmuAttributionLabel.text.length ? 30.0 : 0.0;
-    self.ytmuSourceScrollView.frame = CGRectMake(baseFrame.origin.x,
-                                                baseFrame.origin.y,
-                                                baseFrame.size.width,
-                                                sourceHeight);
-
-    CGFloat textY = CGRectGetMaxY(self.ytmuSourceScrollView.frame) + 12.0;
-    CGFloat textHeight = MAX(180.0, baseFrame.size.height - sourceHeight - attributionHeight - 24.0);
-    self.lyrics.frame = CGRectMake(baseFrame.origin.x, textY, baseFrame.size.width, textHeight);
-
-    self.ytmuAttributionLabel.frame = CGRectMake(baseFrame.origin.x,
-                                                CGRectGetMaxY(self.lyrics.frame) + 8.0,
-                                                baseFrame.size.width,
-                                                attributionHeight);
-    [self ytmu_layoutSourceButtons];
-    [self ytmu_hideOfficialLyricsActions];
-}
-
-%new
-- (void)ytmu_ensureLyricsReplacementViews {
-    UIView *container = YTMUSafeValueForKey(self, @"_descriptionContainer");
-    if (![container isKindOfClass:[UIView class]]) container = self;
-
-    if (!self.ytmuSourceScrollView) {
-        self.ytmuSourceScrollView = [[UIScrollView alloc] initWithFrame:CGRectZero];
-        self.ytmuSourceScrollView.backgroundColor = [UIColor clearColor];
-        self.ytmuSourceScrollView.showsHorizontalScrollIndicator = NO;
-        self.ytmuSourceScrollView.alwaysBounceHorizontal = YES;
-        [container addSubview:self.ytmuSourceScrollView];
-
-        NSMutableArray<UIButton *> *buttons = [NSMutableArray array];
-        NSArray *options = YTMULyricsPageSourceOptions();
-        for (NSUInteger idx = 0; idx < options.count; idx++) {
-            UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-            button.tag = idx;
-            [button setTitle:options[idx][@"title"] forState:UIControlStateNormal];
-            button.titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightSemibold];
-            button.contentEdgeInsets = UIEdgeInsetsMake(6, 13, 6, 13);
-            button.layer.cornerRadius = 15.0;
-            button.clipsToBounds = YES;
-            [button addTarget:self action:@selector(ytmu_selectLyricsSource:) forControlEvents:UIControlEventTouchUpInside];
-            [self.ytmuSourceScrollView addSubview:button];
-            [buttons addObject:button];
-        }
-        self.ytmuSourceButtons = buttons;
-    }
-
-    if (!self.lyrics) {
-        self.lyrics = [[UITextView alloc] initWithFrame:CGRectZero];
-        self.lyrics.backgroundColor = [UIColor clearColor];
-        self.lyrics.editable = NO;
-        self.lyrics.selectable = YES;
-        self.lyrics.scrollEnabled = YES;
-        self.lyrics.showsVerticalScrollIndicator = NO;
-        self.lyrics.textContainerInset = UIEdgeInsetsZero;
-        self.lyrics.textContainer.lineFragmentPadding = 0;
-        if (@available(iOS 13.0, *)) self.lyrics.textColor = [UIColor labelColor];
-        [container addSubview:self.lyrics];
-
-        UISwipeGestureRecognizer *left = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(ytmu_cycleLyricsSource:)];
-        left.direction = UISwipeGestureRecognizerDirectionLeft;
-        [self.lyrics addGestureRecognizer:left];
-        UISwipeGestureRecognizer *right = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(ytmu_cycleLyricsSource:)];
-        right.direction = UISwipeGestureRecognizerDirectionRight;
-        [self.lyrics addGestureRecognizer:right];
-    }
-
-    if (!self.ytmuAttributionLabel) {
-        self.ytmuAttributionLabel = [[UILabel alloc] initWithFrame:CGRectZero];
-        self.ytmuAttributionLabel.backgroundColor = [UIColor clearColor];
-        self.ytmuAttributionLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
-        self.ytmuAttributionLabel.textColor = YTMULyricsPageSecondaryTextColor();
-        self.ytmuAttributionLabel.numberOfLines = 2;
-        self.ytmuAttributionLabel.adjustsFontSizeToFitWidth = YES;
-        self.ytmuAttributionLabel.minimumScaleFactor = 0.82;
-        [container addSubview:self.ytmuAttributionLabel];
-    }
-
-    [self ytmu_updateSourceButtons];
-}
-
-%new
-- (void)ytmu_renderLyricsPage {
-    if (!YTMULyricsPageReplacementEnabled()) return;
-    [self ytmu_ensureLyricsReplacementViews];
-    YTMULyricsManager *manager = [YTMULyricsManager sharedManager];
-    NSString *signature = [NSString stringWithFormat:@"%ld|%lu|%lu|%lu|%@|%.0f|%@|%@|%@|%@|%@|%@",
-                           (long)manager.state,
-                           (unsigned long)manager.resultRevision,
-                           (unsigned long)manager.translationRevision,
-                           (unsigned long)(self.ytmuFallbackLyricsText ?: @"").hash,
-                           YTMULyricsPageString(@"lyricsPreferredSource", @"auto"),
-                           YTMULyricsPageBaseFontSize(),
-                           YTMULyricsPageString(@"lyricsConvertChinese", @"disabled"),
-                           YTMULyricsPageString(@"lyricsDefaultText", @"♪"),
-                           YTMULyricsPageBool(@"lyricsRomanization") ? @"1" : @"0",
-                           YTMULyricsPageBool(@"lyricsShowTimeCodes") ? @"1" : @"0",
-                           manager.translationAttribution ?: @"",
-                           self.lyrics.textColor.description ?: @""];
-    if ([signature isEqualToString:self.ytmuRenderSignature]) return;
-    self.ytmuRenderSignature = signature;
-
-    self.lyrics.attributedText = YTMULyricsPageAttributedText(self.lyrics, self.ytmuFallbackLyricsText ?: @"");
-    self.ytmuAttributionLabel.text = YTMULyricsPageAttributionText();
-    [self ytmu_updateSourceButtons];
-    [self setNeedsLayout];
-
-    id delegate = YTMUSafeValueForKey(self, @"_delegate") ?: YTMUSafeValueForKey(self, @"delegate");
-    if ([delegate respondsToSelector:@selector(lightweightMusicDescriptionShelfCellNeedsResize:)]) {
-        SEL selector = @selector(lightweightMusicDescriptionShelfCellNeedsResize:);
-        void (*resize)(id, SEL, id) = (void (*)(id, SEL, id))[delegate methodForSelector:selector];
-        resize(delegate, selector, self);
-    }
-
-    YTMULyricsLog(@"lyrics page rendered state=%ld source=%@ lines=%lu translated=%lu",
-                  (long)manager.state,
-                  manager.currentResult.sourceName ?: @"<none>",
-                  (unsigned long)manager.displayLineTexts.count,
-                  (unsigned long)manager.translatedLines.count);
-}
-
-%new
-- (void)ytmu_layoutSourceButtons {
-    CGFloat x = 0.0;
-    for (UIButton *button in self.ytmuSourceButtons) {
-        [button sizeToFit];
-        CGFloat width = MAX(64.0, button.bounds.size.width + 22.0);
-        button.frame = CGRectMake(x, 2.0, width, 30.0);
-        x += width + 8.0;
-    }
-    self.ytmuSourceScrollView.contentSize = CGSizeMake(MAX(x, self.ytmuSourceScrollView.bounds.size.width + 1), self.ytmuSourceScrollView.bounds.size.height);
-}
-
-%new
-- (void)ytmu_scrollSourceButtonIntoView:(UIButton *)button animated:(BOOL)animated {
-    if (!button || !self.ytmuSourceScrollView) return;
-    [self.ytmuSourceScrollView scrollRectToVisible:CGRectInset(button.frame, -18.0, 0.0) animated:animated];
-}
-
-%new
-- (void)ytmu_updateSourceButtons {
-    NSString *selected = YTMULyricsPageString(@"lyricsPreferredSource", @"auto");
-    for (UIButton *button in self.ytmuSourceButtons) {
-        NSString *key = YTMULyricsPageSourceOptions()[button.tag][@"key"];
-        BOOL active = [key isEqualToString:selected];
-        UIColor *titleColor = active ? [UIColor whiteColor] : YTMULyricsPageSecondaryTextColor();
-        UIColor *background = active ? [[UIColor whiteColor] colorWithAlphaComponent:0.22] : [[UIColor whiteColor] colorWithAlphaComponent:0.10];
-        [button setTitleColor:titleColor forState:UIControlStateNormal];
-        button.backgroundColor = background;
-    }
-}
-
-%new
-- (void)ytmu_selectLyricsSource:(UIButton *)sender {
-    NSArray *options = YTMULyricsPageSourceOptions();
-    if (sender.tag >= options.count) return;
-    NSString *key = options[sender.tag][@"key"];
-    YTMULyricsPageSetSetting(@"lyricsPreferredSource", key);
-    [self ytmu_updateSourceButtons];
-    [self ytmu_scrollSourceButtonIntoView:sender animated:YES];
-    YTMULyricsLog(@"lyrics page source selected=%@", YTMULyricsPageSourceTitle(key));
-}
-
-%new
-- (void)ytmu_cycleLyricsSource:(UISwipeGestureRecognizer *)gesture {
-    NSArray *options = YTMULyricsPageSourceOptions();
-    if (!options.count) return;
-    NSString *selected = YTMULyricsPageString(@"lyricsPreferredSource", @"auto");
-    NSInteger index = (NSInteger)YTMULyricsPageSourceIndex(selected);
-    if (gesture.direction == UISwipeGestureRecognizerDirectionLeft) {
-        index = (index + 1) % (NSInteger)options.count;
-    } else if (gesture.direction == UISwipeGestureRecognizerDirectionRight) {
-        index = (index - 1 + (NSInteger)options.count) % (NSInteger)options.count;
-    }
-    NSString *key = options[(NSUInteger)index][@"key"];
-    YTMULyricsPageSetSetting(@"lyricsPreferredSource", key);
-    [self ytmu_updateSourceButtons];
-    [self ytmu_layoutSourceButtons];
-    if ((NSUInteger)index < self.ytmuSourceButtons.count) {
-        [self ytmu_scrollSourceButtonIntoView:self.ytmuSourceButtons[(NSUInteger)index] animated:YES];
-    }
-    YTMULyricsLog(@"lyrics page source swiped=%@", YTMULyricsPageSourceTitle(key));
-}
-
-%new
-- (void)ytmu_hideOfficialLyricsActions {
-    static const void *kLastHideTimeKey = &kLastHideTimeKey;
-    NSNumber *last = objc_getAssociatedObject(self, kLastHideTimeKey);
-    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-    if (last && now - last.doubleValue < 0.5) return;
-    objc_setAssociatedObject(self, kLastHideTimeKey, @(now), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
-    UIView *root = self;
-    for (NSUInteger depth = 0; depth < 8 && root.superview && ![root.superview isKindOfClass:[UIWindow class]]; depth++) {
-        root = root.superview;
-    }
-    YTMULyricsPageHideOfficialActionsInView(root, self);
 }
 
 %end

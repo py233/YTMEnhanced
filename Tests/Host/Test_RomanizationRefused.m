@@ -8,7 +8,7 @@
 #import "YTMUTestFakeLyricsProvider.h"
 #import "Lyrics/YTMULyricsManager.h"
 #import "Lyrics/YTMULyricsCache.h"
-#import "Lyrics/YTMULyricsTabOverlayView.h"
+#import "Lyrics/YTMULyricsPanelView.h"
 #import "Lyrics/YTMURomanizationService.h"
 
 static NSArray<NSString *> *RRLines(void) {
@@ -133,12 +133,12 @@ YTMU_TEST(Romanization_refused_plainLyricsInThePanel_showTheSystemReading) {
 
     UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 1180, 820)];
     window.hidden = NO;
-    YTMULyricsTabOverlayView *overlay = [[YTMULyricsTabOverlayView alloc] initWithFrame:window.bounds];
+    YTMULyricsPanelView *overlay = [[YTMULyricsPanelView alloc] initWithFrame:window.bounds];
     [window addSubview:overlay];
 
     [m refreshWithInfo:YTMUTestInfo(@"v-rr-panel", @"Made Up Song", @"Made Up Artist")];
     YTMU_ASSERT(YTMUTestWaitUntil(8, ^BOOL{
-        [overlay ytmu_renderTabOverlay];
+        [overlay ytmu_renderLyrics];
         return [overlay.lyricsTextView.attributedText.string containsString:@"sora wa aoi"];
     }), "the panel never showed the reading: %@", overlay.lyricsTextView.attributedText.string);
     YTMU_ASSERT(!overlay.lyricsTextView.hidden, "plain lyrics are shown as text");

@@ -4,7 +4,7 @@
 #import "YTMUTestKit.h"
 #import "YTMUTestSettings.h"
 #import "YTMUTestFakeLyricsProvider.h"
-#import "Lyrics/YTMULyricsTabOverlayView.h"
+#import "Lyrics/YTMULyricsPanelView.h"
 #import "Lyrics/YTMULyricsPanelViewController.h"
 #import "Lyrics/YTMULyricsManager.h"
 #import "Lyrics/YTMULyricsTypes.h"
@@ -21,27 +21,27 @@ static void Install(YTMULyricsResult *result) {
     [m setValue:@"panel-video" forKey:@"activeVideoId"];
 }
 
-YTMU_TEST(LyricsPanel_overlay_rendersPlainAndSynced_andIsReleased) {
+YTMU_TEST(LyricsPanel_view_rendersPlainAndSynced_andIsReleased) {
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES,
                           @"lyricsTranslationEnabled": @NO, @"lyricsRomanization": @NO});
-    __weak YTMULyricsTabOverlayView *weakOverlay = nil;
+    __weak YTMULyricsPanelView *weakOverlay = nil;
     __weak YTMUSyncedLyricsView *weakSynced = nil;
     @autoreleasepool {
         UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, 390, 844)];
         window.hidden = NO;
-        YTMULyricsTabOverlayView *overlay = [[YTMULyricsTabOverlayView alloc] initWithFrame:CGRectMake(0, 0, 390, 700)];
+        YTMULyricsPanelView *overlay = [[YTMULyricsPanelView alloc] initWithFrame:CGRectMake(0, 0, 390, 700)];
         [window addSubview:overlay];
 
         Install(YTMUTestPlainResult(@"P", @"Plain Song", @"Artist", 6));
-        [overlay ytmu_renderTabOverlay];
+        [overlay ytmu_renderLyrics];
         Spin(0.2);
-        YTMU_ASSERT(!overlay.hidden, "overlay should be visible");
+        YTMU_ASSERT(!overlay.hidden, "the view should be visible");
         YTMU_ASSERT(!overlay.lyricsTextView.hidden, "plain result should show the text view");
         YTMU_ASSERT(overlay.syncedLyricsView.hidden, "plain result should hide the synced view");
         YTMU_ASSERT(overlay.lyricsTextView.attributedText.length > 0, "text view should carry the lyrics");
 
         Install(YTMUTestSyncedResult(@"S", @"Synced Song", @"Artist", 8));
-        [overlay ytmu_renderTabOverlay];
+        [overlay ytmu_renderLyrics];
         Spin(0.3);
         YTMU_ASSERT(overlay.lyricsTextView.hidden, "synced result should hide the text view");
         YTMU_ASSERT(!overlay.syncedLyricsView.hidden, "synced result should show the synced view");
@@ -52,7 +52,7 @@ YTMU_TEST(LyricsPanel_overlay_rendersPlainAndSynced_andIsReleased) {
         overlay = nil; window.hidden = YES; window = nil;
     }
     Spin(0.3);
-    YTMU_ASSERT(weakOverlay == nil, "overlay view leaked");
+    YTMU_ASSERT(weakOverlay == nil, "lyrics view leaked");
     YTMU_ASSERT(weakSynced == nil, "embedded synced view leaked");
 }
 
@@ -66,8 +66,7 @@ YTMU_TEST(LyricsPanel_panelViewController_loadsAndIsReleased) {
         window.rootViewController = vc;
         window.hidden = NO;
         Spin(0.2);
-        YTMU_ASSERT(vc.lyricsOverlayView != nil, "panel should build its overlay on load");
-        YTMU_ASSERT(vc.closeButton.superview == vc.view, "close button should be on the panel");
+        YTMU_ASSERT(vc.panelView != nil, "panel should build its overlay on load");
         weakVC = vc;
         window.rootViewController = nil; window.hidden = YES; window = nil; vc = nil;
     }

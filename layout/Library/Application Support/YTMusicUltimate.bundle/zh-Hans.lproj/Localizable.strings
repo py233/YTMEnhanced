@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "源代码";
 "SOURCE_CODE_DESC" = "查看本项目源代码";
 
-"CLOSE" = "关闭";
 "WARNING" = "警告";
 "LOGIN_INFO" = "成功登录 Google 账号后需要重启 App";
 "RETRY_LOGIN" = "登录权限已修复。\n\n请重试。";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "时间偏移";
 "LYRICS_FOCUS_BLUR" = "聚焦模糊";
 "LYRICS_TIMECODES" = "时间码";
-"LYRICS_WIDE_LAYOUT" = "大屏布局";
 "LYRICS_ALIGNMENT" = "歌词对齐";
 "LYRICS_ALIGN_CENTER" = "居中";
 "LYRICS_ALIGN_LEFT" = "靠左";

@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "Šaltinio kodas";
 "SOURCE_CODE_DESC" = "Peržiūrėkite kodą";
 
-"CLOSE" = "Uždaryti";
 "WARNING" = "Įspėjimas";
 "LOGIN_INFO" = "Po sėkmingo prisijungimo prie Google paskyros, programą reikia paleisti iš naujo";
 "RETRY_LOGIN" = "Sprendimas aktyvuotas.\n\nBandykite dar kartą.";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "Laiko poslinkis";
 "LYRICS_FOCUS_BLUR" = "Židinio suliejimas";
 "LYRICS_TIMECODES" = "Laiko kodai";
-"LYRICS_WIDE_LAYOUT" = "Didelio ekrano išdėstymas";
 "LYRICS_ALIGNMENT" = "Žodžių lygiavimas";
 "LYRICS_ALIGN_CENTER" = "Centre";
 "LYRICS_ALIGN_LEFT" = "Kairėje";

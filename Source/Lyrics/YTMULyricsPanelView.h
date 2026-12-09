@@ -6,27 +6,22 @@
 #import "YTMULyricsQueue.h"
 
 
-// The in-app lyrics panel: source picker, now-playing header, plain / synced
-// lyric body, font and timing controls. Hosted either inside the player tab
-// (Source/SelectableLyrics.x) or in YTMULyricsPanelViewController.
+// The lyrics page shown by YTMULyricsPanelViewController: now-playing
+// header, plain or synced lyrics, the player, tool buttons and a menu.
 //
-// On a large panel (an iPad; see YTMULyricsWideLayout.h) the same view lays
-// itself out wide — cover, title and player on the left, lyrics on the
-// right, after Apple Music's iPad player — or tall in portrait. On a phone
-// it takes Apple Music's iPhone lyrics screen: a header row, the lyrics, and
-// the player with the tool buttons at the bottom, put away while a song
-// plays and brought back by a tap; on its side, a smaller wide layout. Only
-// the full-screen panel allows any of that; the player-tab overlay always
-// stays compact.
+// It lays itself out from its own size (see YTMULyricsWideLayout.h). A
+// large panel (an iPad) is wide in landscape — cover, title and player on
+// the left, lyrics on the right, after Apple Music's iPad player — and tall
+// in portrait. A phone-sized panel takes Apple Music's iPhone lyrics screen:
+// a header row, the lyrics, and the player with the tool buttons at the
+// bottom, put away while a song plays and brought back by a tap; on its
+// side, a smaller wide layout.
 
-@interface YTMULyricsTabOverlayView : UIView
-@property (retain, nonatomic) UIScrollView *sourceScrollView;
-@property (retain, nonatomic) NSArray *sourceButtons;
+@interface YTMULyricsPanelView : UIView
 @property (retain, nonatomic) UIImageView *artworkImageView;
 @property (retain, nonatomic) UILabel *nowPlayingTitleLabel;
 @property (retain, nonatomic) UILabel *nowPlayingArtistLabel;
 @property (retain, nonatomic) UIButton *menuButton;
-@property (retain, nonatomic) UIView *headerSeparatorView;
 @property (retain, nonatomic) UITextView *lyricsTextView;
 @property (retain, nonatomic) YTMUSyncedLyricsView *syncedLyricsView;
 @property (retain, nonatomic) UILabel *attributionLabel;
@@ -38,10 +33,9 @@
 @property (copy, nonatomic) NSString *lastRenderSignature;
 @property (assign, nonatomic) YTPlayerViewController *playerViewController;
 
-// Large-screen layout.
-@property (assign, nonatomic) BOOL wideLayoutAllowed;
+// Set by the first layout pass.
 @property (readonly, nonatomic) YTMULyricsPanelLayoutMode layoutMode;
-@property (readonly, nonatomic) YTMULyricsWideLayoutSpec *currentSpec;   // nil in the compact layout
+@property (readonly, nonatomic) YTMULyricsWideLayoutSpec *currentSpec;   // nil before the first layout
 // YouTube Music's YTMNowPlayingViewController: play / pause / skip go through it.
 @property (weak, nonatomic) id nowPlayingViewController;
 @property (retain, nonatomic) YTMULyricsNowPlayingControlsView *controlsView;
@@ -80,9 +74,8 @@
 // (or anywhere outside the lyrics, the queue and the controls) and closes
 // when let go far or fast enough; see dismissPan.
 @property (retain, nonatomic) UIButton *grabberButton;
-// The drag-to-close gesture of the large layouts (disabled in the compact
-// one). The overlay decides where it may start; the panel controller adds
-// itself as a target and drives the dismissal.
+// The drag-to-close gesture. The view decides where it may start; the panel
+// controller adds itself as a target and drives the dismissal.
 @property (readonly, nonatomic) UIPanGestureRecognizer *dismissPan;
 // Called to close the panel (VoiceOver on the grabber, Escape). Set by the
 // panel.
@@ -114,9 +107,7 @@
 - (void)ytmu_toggleQueue;
 - (void)ytmu_closePanel;
 
-- (void)ytmu_renderTabOverlay;
-- (void)ytmu_layoutSourceButtons;
-- (void)ytmu_updateSourceButtons;
+- (void)ytmu_renderLyrics;
 - (void)ytmu_updateNowPlayingHeader;
 - (void)ytmu_presentLyricsMenu:(UIButton *)sender;
 - (void)ytmu_presentSourceMenuFromView:(UIView *)sourceView;
@@ -131,8 +122,4 @@
 - (void)ytmu_dismissSheet;
 - (void)ytmu_handleLyricsSettingsDidChange:(NSNotification *)notification;
 - (void)ytmu_applyTimingOffsetChange;
-- (void)ytmu_scrollSourceButtonIntoView:(UIButton *)button animated:(BOOL)animated;
-- (void)ytmu_selectLyricsSource:(UIButton *)sender;
-- (void)ytmu_cycleLyricsSource:(UISwipeGestureRecognizer *)gesture;
 @end
-

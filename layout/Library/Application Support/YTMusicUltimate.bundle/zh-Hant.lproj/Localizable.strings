@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "原始碼";
 "SOURCE_CODE_DESC" = "查看原始碼";
 
-"CLOSE" =  "關閉";
 "LOGIN_INFO" = "成功登入 Google 帳戶後需要重新啟動應用程式";
 "RETRY_LOGIN" = "登入權限已修復\n\n請再次登入";
 "APPLY_MESSAGE" = "這個操作將關閉YouTube Music以套用變更，您確定要繼續嗎？";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "歌詞時間調整";
 "LYRICS_FOCUS_BLUR" = "聚焦模糊";
 "LYRICS_TIMECODES" = "時間碼";
-"LYRICS_WIDE_LAYOUT" = "大螢幕版面";
 "LYRICS_ALIGNMENT" = "歌詞對齊";
 "LYRICS_ALIGN_CENTER" = "置中";
 "LYRICS_ALIGN_LEFT" = "靠左";

@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "Kaynak kodu";
 "SOURCE_CODE_DESC" = "Koda bir göz atın";
 
-"CLOSE" = "Kapat";
 "WARNING" = "Uyarı";
 "LOGIN_INFO" = "Google hesabına başarılı girişten sonra uygulamanın yeniden başlatılması gerekir";
 "RETRY_LOGIN" = "Çözüm yolu etkinleştirildi.\n\nLütfen tekrar dene.";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "Zamanlama kayması";
 "LYRICS_FOCUS_BLUR" = "Odak bulanıklığı";
 "LYRICS_TIMECODES" = "Zaman kodları";
-"LYRICS_WIDE_LAYOUT" = "Büyük ekran düzeni";
 "LYRICS_ALIGNMENT" = "Söz hizalaması";
 "LYRICS_ALIGN_CENTER" = "Ortalanmış";
 "LYRICS_ALIGN_LEFT" = "Sola hizalı";

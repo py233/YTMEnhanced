@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "Codice sorgente";
 "SOURCE_CODE_DESC" = "Dai un'occhiata al codice";
 
-"CLOSE" = "Chiudi";
 "WARNING" = "Attenzione";
 "LOGIN_INFO" = "Riavvio dell'app richiesto dopo l'accesso all'account Google";
 "RETRY_LOGIN" = "Workaround attivato.\n\nRiprova.";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "Offset temporale";
 "LYRICS_FOCUS_BLUR" = "Sfocatura focus";
 "LYRICS_TIMECODES" = "Codici temporali";
-"LYRICS_WIDE_LAYOUT" = "Layout per schermo grande";
 "LYRICS_ALIGNMENT" = "Allineamento testo";
 "LYRICS_ALIGN_CENTER" = "Centrato";
 "LYRICS_ALIGN_LEFT" = "A sinistra";

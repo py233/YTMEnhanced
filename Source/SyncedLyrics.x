@@ -649,7 +649,6 @@ static void YTMULogRuntimeDiagnostics(void) {
         @"YTMNowPlayingViewController": @[@"parentViewController"],
         @"ELMTouchCommandPropertiesHandler": @[@"_controller", @"_tapRecognizer"],
         @"ELMNodeController": @[@"key"],
-        @"YTMLightweightMusicDescriptionShelfCell": @[@"_descriptionLabel", @"_descriptionContainer", @"_delegate"],
     };
     for (NSString *className in probes) {
         Class cls = NSClassFromString(className);
@@ -673,7 +672,6 @@ static void YTMULogRuntimeDiagnostics(void) {
         @"ELMTouchCommandPropertiesHandler": @[@"handleTap"],
         @"YTMToastController": @[@"showMessage:HUDMessageAction:infoType:duration:"],
         @"ASCollectionView": @[@"nodeForItemAtIndexPath:"],
-        @"YTMLightweightMusicDescriptionShelfCell": @[@"setRenderer:"],
     };
     for (NSString *className in selectorProbes) {
         Class cls = NSClassFromString(className);

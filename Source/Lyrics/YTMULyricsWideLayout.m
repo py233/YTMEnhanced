@@ -3,7 +3,6 @@
 const CGFloat YTMULyricsPanelRegularMinWidth = 700.0;
 const CGFloat YTMULyricsPanelRegularMinHeight = 600.0;
 
-NSString *const YTMULyricsWideLayoutKey = @"lyricsWideLayout";
 NSString *const YTMULyricsWideAlignmentKey = @"lyricsWideAlignment";
 NSString *const YTMULyricsWideBackgroundKey = @"lyricsWideBackground";
 NSString *const YTMULyricsWideControlsKey = @"lyricsWideControls";
@@ -14,8 +13,7 @@ BOOL YTMULyricsPanelSizeIsRegular(CGSize size) {
     return size.width >= YTMULyricsPanelRegularMinWidth && size.height >= YTMULyricsPanelRegularMinHeight;
 }
 
-YTMULyricsPanelLayoutMode YTMULyricsPanelLayoutModeForSize(CGSize size, BOOL wideLayoutEnabled) {
-    if (!wideLayoutEnabled) return YTMULyricsPanelLayoutModeCompact;
+YTMULyricsPanelLayoutMode YTMULyricsPanelLayoutModeForSize(CGSize size) {
     BOOL landscape = size.width > size.height;
     if (YTMULyricsPanelSizeIsRegular(size)) return landscape ? YTMULyricsPanelLayoutModeWide : YTMULyricsPanelLayoutModeTall;
     return landscape ? YTMULyricsPanelLayoutModePhoneWide : YTMULyricsPanelLayoutModePhone;
@@ -39,8 +37,8 @@ CGFloat YTMULyricsPanelFontScale(YTMULyricsPanelLayoutMode mode, BOOL immersive)
         case YTMULyricsPanelLayoutModeTall: return immersive ? 1.65 : 1.4;
         case YTMULyricsPanelLayoutModePhone: return 1.18;
         case YTMULyricsPanelLayoutModePhoneWide: return immersive ? 1.3 : 1.1;
-        default: return 1.0;
     }
+    return 1.0;
 }
 
 CGFloat YTMULyricsPanelFollowAnchor(YTMULyricsPanelLayoutMode mode, BOOL immersive) {
@@ -49,8 +47,8 @@ CGFloat YTMULyricsPanelFollowAnchor(YTMULyricsPanelLayoutMode mode, BOOL immersi
         case YTMULyricsPanelLayoutModeTall: return immersive ? 0.36 : 0.38;
         case YTMULyricsPanelLayoutModePhone: return 0.38;
         case YTMULyricsPanelLayoutModePhoneWide: return 0.40;
-        default: return 0.48;
     }
+    return 0.38;
 }
 
 NSArray<NSValue *> *YTMULyricsSpreadFrames(CGRect row, NSUInteger count, CGFloat side) {
@@ -147,7 +145,6 @@ static const CGFloat kGrabberHeight = 24.0;
     YTMULyricsWideLayoutSpec *spec = [[self alloc] init];
     spec.mode = mode;
     spec.immersive = immersive;
-    if (mode == YTMULyricsPanelLayoutModeCompact) return spec;
 
     CGFloat W = bounds.width;
     CGFloat H = bounds.height;

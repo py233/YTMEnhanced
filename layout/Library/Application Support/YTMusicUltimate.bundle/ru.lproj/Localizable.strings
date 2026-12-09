@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "Исходный код";
 "SOURCE_CODE_DESC" = "Можете взглянуть на исходник";
 
-"CLOSE" = "Закрыть";
 "WARNING" = "Внимание";
 "LOGIN_INFO" = "Необходимо перезапустить приложение после успешной авторизации в аккаунт Google";
 "RETRY_LOGIN" = "Авторизация активирована.\n\nПопробуйте заново.";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "Смещение времени";
 "LYRICS_FOCUS_BLUR" = "Размытие фокуса";
 "LYRICS_TIMECODES" = "Тайм-коды";
-"LYRICS_WIDE_LAYOUT" = "Макет для большого экрана";
 "LYRICS_ALIGNMENT" = "Выравнивание текста";
 "LYRICS_ALIGN_CENTER" = "По центру";
 "LYRICS_ALIGN_LEFT" = "По левому краю";

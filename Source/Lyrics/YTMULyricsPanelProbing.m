@@ -78,15 +78,6 @@ void YTMULyricsPageAppendObjectText(id object, NSMutableArray<NSString *> *parts
     }
 }
 
-UIView *YTMULyricsPageActionTargetForView(UIView *view) {
-    UIView *candidate = view;
-    for (NSUInteger depth = 0; candidate && depth < 4; depth++) {
-        if ([candidate isKindOfClass:[UIControl class]]) return candidate;
-        candidate = candidate.superview;
-    }
-    return view;
-}
-
 YTPlayerViewController *YTMULyricsPagePlayerFromCandidate(id candidate) {
     Class playerClass = NSClassFromString(@"YTPlayerViewController");
     if (playerClass && [candidate isKindOfClass:playerClass]) return candidate;
@@ -97,26 +88,6 @@ YTPlayerViewController *YTMULyricsPagePlayerFromCandidate(id candidate) {
     id parent = YTMULyricsPageSafeValueForKey(candidate, @"parentViewController");
     if (parent && parent != candidate) return YTMULyricsPagePlayerFromCandidate(parent);
     return nil;
-}
-
-void YTMULyricsPageHideOfficialActionsInView(UIView *view, UIView *replacementRoot) {
-    if (!view || view == replacementRoot || [view isDescendantOfView:replacementRoot]) return;
-    NSString *text = YTMULyricsPageViewText(view);
-    BOOL looksLikeAction = [text containsString:@"share"] ||
-                           [text containsString:@"translate"] ||
-                           [text containsString:@"分享"] ||
-                           [text containsString:@"翻译"] ||
-                           [text containsString:@"共有"] ||
-                           [text containsString:@"翻訳"];
-    if (looksLikeAction) {
-        UIView *target = YTMULyricsPageActionTargetForView(view);
-        target.hidden = YES;
-        target.alpha = 0.0;
-        target.userInteractionEnabled = NO;
-    }
-    for (UIView *subview in view.subviews) {
-        YTMULyricsPageHideOfficialActionsInView(subview, replacementRoot);
-    }
 }
 
 NSString *YTMULyricsPageAccessibilityText(UIView *view) {
@@ -208,59 +179,4 @@ BOOL YTMULyricsPageHasLyricsTokenInLowercased(NSString *lowered) {
 BOOL YTMULyricsPageTextHasLyricsToken(NSString *text) {
     NSString *value = [[text ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] lowercaseString];
     return YTMULyricsPageHasLyricsTokenInLowercased(value);
-}
-
-BOOL YTMULyricsPageViewIsSelected(UIView *view) {
-    // YT Music marks the active tab via the standard
-    // UIAccessibilityTraitSelected — locale-independent and stable
-    // across iOS versions. Previous code also fuzzy-matched visible
-    // "selected" / "已选择" / "已選取" / "選択中" strings as a defensive
-    // backup, but those only covered four languages out of YT Music's
-    // 40+ UI locales; dropped in favor of the standard trait alone.
-    return (view.accessibilityTraits & UIAccessibilityTraitSelected) == UIAccessibilityTraitSelected;
-}
-
-void YTMULyricsPageCollectTabSelection(UIView *view,
-                                              UIView *root,
-                                              BOOL *lyricsSelected,
-                                              CGFloat *tabBarTop,
-                                              NSUInteger depth) {
-    if (!view || view.hidden || view.alpha <= 0.03 || depth > 18) return;
-
-    NSString *text = YTMULyricsPageRecursiveAccessibilityText(view, 0);
-    BOOL hasLyrics = YTMULyricsPageTextHasLyricsToken(text);
-    BOOL selected = YTMULyricsPageViewIsSelected(view);
-    CGRect frame = [view convertRect:view.bounds toView:root];
-    BOOL tabSized = frame.size.width >= 40.0 &&
-                    frame.size.width <= root.bounds.size.width &&
-                    frame.size.height >= 20.0 &&
-                    frame.size.height <= 72.0 &&
-                    CGRectGetMidY(frame) >= root.bounds.size.height * 0.45;
-
-    // Only the Lyrics tab is identified explicitly. The previous code
-    // also fuzzy-matched "queue / up next / related / 播放队列 / 関連"
-    // to track "an other tab is selected" and gated the overlay on
-    // `lyricsSelected && !otherSelected`. That defensive double-check
-    // bought nothing — UIAccessibilityTraitSelected only fires on the
-    // active tab — and the localized non-lyrics token list was the
-    // most brittle piece of the chip detection (covered four
-    // languages, broke for the other forty). Dropped.
-    if (tabSized && hasLyrics) {
-        *tabBarTop = MIN(*tabBarTop, CGRectGetMinY(frame));
-        if (selected) *lyricsSelected = YES;
-    }
-
-    for (UIView *subview in view.subviews) {
-        YTMULyricsPageCollectTabSelection(subview, root, lyricsSelected, tabBarTop, depth + 1);
-    }
-}
-
-void YTMULyricsPageTabState(UIView *root, BOOL *selected, CGFloat *bottom) {
-    BOOL lyricsSelected = NO;
-    CGFloat tabTop = CGFLOAT_MAX;
-    YTMULyricsPageCollectTabSelection(root, root, &lyricsSelected, &tabTop, 0);
-    if (selected) *selected = lyricsSelected;
-    if (bottom) {
-        *bottom = tabTop == CGFLOAT_MAX ? MAX(0.0, root.bounds.size.height - 72.0) : MAX(0.0, tabTop - 6.0);
-    }
 }

@@ -7,7 +7,7 @@
 #import "YTMUTestFakeLyricsProvider.h"
 #import "Lyrics/YTMULyricsWideLayout.h"
 #import "Lyrics/YTMULyricsNowPlayingControlsView.h"
-#import "Lyrics/YTMULyricsTabOverlayView.h"
+#import "Lyrics/YTMULyricsPanelView.h"
 #import "Lyrics/YTMULyricsPanelViewController.h"
 #import "Lyrics/YTMULyricsPanelSupport.h"
 #import "Lyrics/YTMULyricsManager.h"
@@ -184,7 +184,7 @@ YTMU_TEST(LyricsPhone_player_goesAwayWhilePlaying_andComesBack) {
     nowPlaying.playingState = YES;
     UIWindow *window = nil;
     YTMULyricsPanelViewController *vc = PhonePanel(CGSizeMake(390, 844), nowPlaying, &window);
-    YTMULyricsTabOverlayView *overlay = vc.lyricsOverlayView;
+    YTMULyricsPanelView *overlay = vc.panelView;
     YTMU_ASSERT_EQ_INT(overlay.layoutMode, YTMULyricsPanelLayoutModePhone);
     CGRect shownLyrics = overlay.syncedLyricsView.frame;
     YTMU_ASSERT(!overlay.playerHidden && overlay.controlsView.alpha > 0.99 && overlay.translateButton.alpha > 0.99, "the player shows first");
@@ -247,7 +247,7 @@ YTMU_TEST(LyricsPhone_menu_isABottomSheet_withThePlayerSwitch_andNoLyricsOnly) {
     PhoneInstallLyrics();
     UIWindow *window = nil;
     YTMULyricsPanelViewController *vc = PhonePanel(CGSizeMake(390, 844), nil, &window);
-    YTMULyricsTabOverlayView *overlay = vc.lyricsOverlayView;
+    YTMULyricsPanelView *overlay = vc.panelView;
     [overlay ytmu_presentLyricsMenu:overlay.menuButton];
     PhoneSpin(0.3);
     YTMU_ASSERT(!overlay.sheetIsCard, "a bottom sheet");

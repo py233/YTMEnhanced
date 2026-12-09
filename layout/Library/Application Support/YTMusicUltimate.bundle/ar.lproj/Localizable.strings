@@ -69,7 +69,6 @@
 "SOURCE_CODE" = "مشروع مفتوح المصدر";
 "SOURCE_CODE_DESC" = "ألق نظرة على الكود";
 
-"CLOSE" = "يغلق";
 "WARNING" = "تحذير";
 "LOGIN_INFO" = "تم تسجيل الدخول بنجاح سيتم إعادة تشغيل البرنامج";
 "RETRY_LOGIN" = "تم تفعيل الحل البديل.\n\nيرجى المحاولة مرة أخرى.";
@@ -138,7 +137,6 @@
 "LYRICS_TIMING_OFFSET" = "إزاحة التوقيت";
 "LYRICS_FOCUS_BLUR" = "ضبابية التركيز";
 "LYRICS_TIMECODES" = "رموز الوقت";
-"LYRICS_WIDE_LAYOUT" = "تخطيط الشاشة الكبيرة";
 "LYRICS_ALIGNMENT" = "محاذاة الكلمات";
 "LYRICS_ALIGN_CENTER" = "في المنتصف";
 "LYRICS_ALIGN_LEFT" = "إلى اليسار";

@@ -289,7 +289,6 @@ static BOOL YTMULyricsProviderTimesWords(id<YTMULyricsProvider> provider) {
     // How the lyrics panel is arranged on a large screen changes nothing
     // about which lyrics are shown; the panel restyles itself.
     NSSet *panelLayoutKeys = [NSSet setWithObjects:
-                              YTMULyricsWideLayoutKey,
                               YTMULyricsWideAlignmentKey,
                               YTMULyricsWideBackgroundKey,
                               YTMULyricsWideControlsKey,
