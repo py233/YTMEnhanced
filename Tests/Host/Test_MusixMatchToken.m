@@ -264,6 +264,9 @@ YTMU_TEST(MusixMatch_search_fetchesTheClosestSyncedEntry_withWordTimes) {
     YTMU_ASSERT(result.isSynced, "the synced entry should have been taken");
     YTMU_ASSERT([result.lineTexts containsObject:@"hello world"], "lines %@", result.lineTexts);
     YTMU_ASSERT(result.hasWordTimings, "richsync should time the words");
+    // The entry's own length, not the video's: that is what tells lyrics timed
+    // for a studio track from ones for the live video playing.
+    YTMU_ASSERT(fabs(result.duration - 203) < 0.5, "duration %.0f, the entry is 203 s", result.duration);
     YTMULyricLine *first = nil;
     for (YTMULyricLine *line in result.lines) if ([line.text isEqualToString:@"hello world"]) first = line;
     YTMU_ASSERT_EQ_INT(first.words.count, 2);

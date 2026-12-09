@@ -959,8 +959,8 @@ static BOOL YTMULMResultIsUnaskedVersion(YTMULyricsResult *result, YTMULyricsSea
 // and the two lengths are more than 10 s apart. The lines would light up at
 // the wrong moments (LRCLIB's studio "線描の詩", 307 s, for the 369 s "Live
 // Version"; "梅の子", 242 s, for a 203 s remix), so such lyrics are shown
-// unsynced. Only LRCLIB and NetEase report their own track's length; the other
-// sources answer for the video itself and never misfit.
+// unsynced. LRCLIB, NetEase and Musixmatch report their own track's length;
+// the other sources answer for the video itself and never misfit.
 static const NSTimeInterval YTMULMMaxVersionLengthGap = 10;
 
 static BOOL YTMULMResultTimingMisfits(YTMULyricsResult *result, YTMULyricsSearchInfo *info) {

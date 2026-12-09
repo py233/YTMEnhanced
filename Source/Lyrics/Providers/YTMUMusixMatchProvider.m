@@ -473,7 +473,12 @@ static NSString *YTMUMusixMatchNoTokenMessage(void) {
     result.artists = artistName.length ? @[artistName] : @[];
     result.plainLyrics = plain;
     result.lines = lines;
-    result.duration = info.duration;
+    // The entry's own length when Musixmatch files one: lyrics timed for the
+    // studio "線描の詩" (307 s) are not timed for its 369 s live video, and the
+    // manager shows such lyrics unsynced (YTMULMResultTimingMisfits) only when
+    // it knows the two lengths.
+    NSInteger trackLength = [YTMULyricsJSONNumberAtPath(track, @[@"track_length"]) integerValue];
+    result.duration = trackLength > 0 ? trackLength : info.duration;
     return result.hasText ? result : nil;
 }
 
@@ -580,8 +585,8 @@ renewTokenOnAuthFailure:(BOOL)renew
             return;
         }
         if (result.isSynced) {
-            YTMULyricsLog(@"Musixmatch match track_id=%@ title=%@ synced=1 words=%d lines=%lu",
-                          trackId, result.title, result.hasWordTimings, (unsigned long)result.lineTexts.count);
+            YTMULyricsLog(@"Musixmatch match track_id=%@ title=%@ synced=1 words=%d lines=%lu length=%.0f",
+                          trackId, result.title, result.hasWordTimings, (unsigned long)result.lineTexts.count, result.duration);
             completion(result, nil);
             return;
         }

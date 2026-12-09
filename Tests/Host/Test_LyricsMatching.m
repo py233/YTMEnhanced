@@ -581,3 +581,18 @@ YTMU_TEST(Matching_repass_liveTakeDoesNotReplaceTheSong) {
     YTMU_ASSERT_EQ_STR(m.currentResult.title, @"Lantern");
 }
 
+// Musixmatch's "線描の詩" is the 307 s studio track; the video is the 369 s
+// "Live Version". Its lines would light up a minute early, so they are shown
+// unsynced, as LRCLIB's same lyrics already were.
+YTMU_TEST(Matching_studioTimedLyrics_forALiveVideo_areShownUnsynced) {
+    YTMUTestFakeLyricsProvider *mx = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"MatchMX31"];
+    mx.result = YTMUTestSyncedResult(@"MatchMX31", @"線描の詩", @"Mr. BLUE PLUM", 30);
+    mx.result.duration = 307;
+    // The app's second refresh: the video's own title, the player's kept.
+    YTMULyricsSearchInfo *info = YTMUTestInfo(@"m-live-studio", @"Mr. BLUE PLUM「線描の詩」Official Live Lyric Video", @"Mr. BLUE PLUM");
+    info.alternativeTitle = @"Senbyouno Uta (Live Version)";
+    info.duration = 369;
+    YTMULyricsResult *shown = ShownAfterRefresh(MatchingManager(@[mx]), info);
+    YTMU_ASSERT_EQ_STR(shown.sourceName, @"MatchMX31");
+    YTMU_ASSERT(!shown.isSynced, "studio-timed lyrics were shown synced on the live video");
+}
