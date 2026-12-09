@@ -1,6 +1,7 @@
 #import "YTMULyricsTabOverlayView.h"
 #import "YTMULyricsPanelSupport.h"
 #import <MediaPlayer/MediaPlayer.h>
+#import <UIKit/UIGestureRecognizerSubclass.h>
 #import <objc/runtime.h>
 #import "YTMULyricsManager.h"
 #import "YTMULyricsPlaybackState.h"
@@ -18,6 +19,72 @@
 @implementation YTMULyricsGradientView
 + (Class)layerClass {
     return [CAGradientLayer class];
+}
+@end
+
+// Sees every touch on the panel and never recognizes: the phone's player
+// stays while a finger is down (scrubbing, scrolling the lyrics) and its
+// idle timer starts again when the last one lifts.
+@interface YTMULyricsTouchWatcher : UIGestureRecognizer
+@property (copy, nonatomic) void (^touchesBegan)(void);
+@property (copy, nonatomic) void (^touchesEnded)(void);
+@property (readonly, nonatomic) BOOL touching;
+@end
+
+@implementation YTMULyricsTouchWatcher {
+    NSUInteger _count;
+}
+
+- (instancetype)initWithTarget:(id)target action:(SEL)action {
+    self = [super initWithTarget:target action:action];
+    if (self) {
+        self.cancelsTouchesInView = NO;
+        self.delaysTouchesBegan = NO;
+        self.delaysTouchesEnded = NO;
+    }
+    return self;
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesBegan:touches withEvent:event];
+    BOOL first = _count == 0;
+    _count += touches.count;
+    if (first) {
+        _touching = YES;
+        if (self.touchesBegan) self.touchesBegan();
+    }
+}
+
+- (void)ytmu_lift:(NSUInteger)lifted {
+    _count = lifted >= _count ? 0 : _count - lifted;
+    if (_count == 0) self.state = UIGestureRecognizerStateFailed;   // -reset reports the lift
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesEnded:touches withEvent:event];
+    [self ytmu_lift:touches.count];
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [super touchesCancelled:touches withEvent:event];
+    [self ytmu_lift:touches.count];
+}
+
+- (void)reset {
+    [super reset];
+    _count = 0;
+    if (_touching) {
+        _touching = NO;
+        if (self.touchesEnded) self.touchesEnded();
+    }
+}
+
+- (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)preventedGestureRecognizer {
+    return NO;
+}
+
+- (BOOL)canBePreventedByGestureRecognizer:(UIGestureRecognizer *)preventingGestureRecognizer {
+    return NO;
 }
 @end
 
@@ -101,6 +168,10 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
 @property (readwrite, strong, nonatomic) UIColor *plainBackdropColor;
 @property (assign, nonatomic) CGFloat backdropLuminance;
 @property (readwrite, strong, nonatomic) UIView *routeButtonView;
+@property (readwrite, nonatomic) BOOL playerHidden;
+@property (strong, nonatomic) NSTimer *playerHideTimer;
+@property (strong, nonatomic) YTMULyricsTouchWatcher *touchWatcher;
+@property (strong, nonatomic) UITapGestureRecognizer *playerTap;
 @end
 
 // VoiceOver cannot drag: activating the grabber closes the panel.
@@ -321,6 +392,7 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
             [self addSubview:square];
             self.routeButtonView = square;
         }
+        self.playerIdleSeconds = 4.0;
 
         // Apple-style grabber: a pill at the top centre to pull the panel
         // down by.
@@ -349,6 +421,30 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
         self.dismissPan.maximumNumberOfTouches = 1;
         [self addGestureRecognizer:self.dismissPan];
 
+        // The phone's player: kept while a finger is down, brought back by
+        // a tap anywhere once it has gone.
+        __weak YTMULyricsTabOverlayView *weakSelf = self;
+        self.touchWatcher = [[YTMULyricsTouchWatcher alloc] initWithTarget:nil action:nil];
+        self.touchWatcher.delegate = self;
+        self.touchWatcher.touchesBegan = ^{
+            [weakSelf.playerHideTimer invalidate];
+            weakSelf.playerHideTimer = nil;
+        };
+        self.touchWatcher.touchesEnded = ^{ [weakSelf ytmu_schedulePlayerHide]; };
+        [self addGestureRecognizer:self.touchWatcher];
+        self.playerTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(ytmu_playerTapped:)];
+        self.playerTap.cancelsTouchesInView = NO;
+        self.playerTap.delegate = self;
+        [self addGestureRecognizer:self.playerTap];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(ytmu_appPlayingDidChange:)
+                                                     name:YTMULyricsAppPlayingDidChangeNotification
+                                                   object:nil];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(ytmu_voiceOverDidChange:)
+                                                     name:UIAccessibilityVoiceOverStatusDidChangeNotification
+                                                   object:nil];
+
         [[NSNotificationCenter defaultCenter] addObserver:self
                                                  selector:@selector(ytmu_renderTabOverlay)
                                                      name:YTMULyricsDidUpdateNotification
@@ -366,6 +462,7 @@ static const CGFloat YTMULyricsSheetHeaderHeight = 46.0;
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
     [_nowPlayingTimer invalidate];
+    [_playerHideTimer invalidate];
 }
 
 - (void)layoutSubviews {
@@ -1041,7 +1138,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     // it can be turned back on; its style rows only while it is in use.
     BOOL regularCapable = self.wideLayoutAllowed && YTMULyricsPanelSizeIsRegular(self.bounds.size);
     BOOL regular = self.layoutMode != YTMULyricsPanelLayoutModeCompact;
-    // No lyrics-only switch on an upright phone: its layout has none.
+    // The phone puts its player away by itself: no lyrics-only switch.
     BOOL lyricsOnly = regular && self.layoutMode != YTMULyricsPanelLayoutModePhone;
     NSUInteger rows = 6 + (regularCapable ? 1 : 0) + (regular ? 3 : 0) + (lyricsOnly ? 1 : 0) + (self.wideLayoutAllowed ? 1 : 0);
     [self ytmu_prepareSheetWithHeight:52.0 + 48.0 * (CGFloat)rows title:YTMULyricsPageLocalized(@"LYRICS_PANEL_TITLE", @"Lyrics")];
@@ -1423,7 +1520,8 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     return YTMULyricsPanelLayoutModeForSize(self.bounds.size, YTMULyricsPageBoolDefault(YTMULyricsWideLayoutKey, YES));
 }
 
-// The lyrics-only setting. The phone in portrait has none.
+// The lyrics-only setting. The phone in portrait has none: it puts its
+// player away by itself (playerHidden).
 - (BOOL)ytmu_isImmersive {
     return self.layoutMode != YTMULyricsPanelLayoutModeCompact && self.layoutMode != YTMULyricsPanelLayoutModePhone &&
            YTMULyricsPageBoolDefault(YTMULyricsWideImmersiveKey, NO);
@@ -1495,6 +1593,11 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
         }
     }
     self.routeButtonView.layer.cornerRadius = phone ? 10.0 : 8.0;
+    if (!phone) {
+        [self.playerHideTimer invalidate];
+        self.playerHideTimer = nil;
+        self.playerHidden = NO;
+    }
     self.queueView.hidden = !regular || !self.showingQueue;
     self.grabberButton.hidden = !regular;
     self.dismissPan.enabled = regular;
@@ -1507,7 +1610,8 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     [self ytmu_applyBackdropColor];
     [self ytmu_applyBackdropDim];
 
-    // The cover toggles lyrics-only, which an upright phone does not have.
+    // The cover toggles lyrics-only; the phone's small one brings its
+    // player back, which VoiceOver never puts away.
     BOOL coverIsButton = regular && !phone;
     self.artworkImageView.isAccessibilityElement = coverIsButton;
     self.artworkImageView.accessibilityTraits = coverIsButton ? UIAccessibilityTraitButton | UIAccessibilityTraitImage : UIAccessibilityTraitNone;
@@ -1561,16 +1665,18 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
     [self ytmu_updateNowPlayingHeader];
     [self ytmu_updateChipTitles];
     [self ytmu_updateToolButtonStates];
+    if (phone) [self ytmu_schedulePlayerHide];
 }
 
 - (void)ytmu_layoutRegular {
     UIEdgeInsets safe = UIEdgeInsetsZero;
     if (@available(iOS 11.0, *)) safe = self.safeAreaInsets;
     BOOL immersive = [self ytmu_isImmersive];
+    BOOL phone = self.layoutMode == YTMULyricsPanelLayoutModePhone;
     YTMULyricsWideLayoutSpec *spec = [YTMULyricsWideLayoutSpec specForBounds:self.bounds.size
                                                                   safeInsets:safe
                                                                         mode:self.layoutMode
-                                                                   immersive:immersive
+                                                                   immersive:phone ? self.playerHidden : immersive
                                                                showsControls:[self ytmu_showsControls]
                                                              controlsHeight:self.controlsView.preferredHeight
                                                               centeredLyrics:[self ytmu_lyricsAlignment] == NSTextAlignmentCenter];
@@ -1638,6 +1744,7 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
         NSArray<NSValue *> *frames = YTMULyricsSpreadFrames(spec.toolRowFrame, shown.count, spec.toolButtonSide);
         for (NSUInteger idx = 0; idx < shown.count; idx++) shown[idx].frame = frames[idx].CGRectValue;
     }
+    [self ytmu_applyPlayerVisibility];
     // The queue takes the lyrics' place, no wider than a comfortable list.
     CGRect queueFrame = spec.lyricsFrame;
     CGFloat queueW = MIN(queueFrame.size.width, 620.0);
@@ -1802,8 +1909,16 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    if (gestureRecognizer == self.touchWatcher) return self.layoutMode == YTMULyricsPanelLayoutModePhone;
+    if (gestureRecognizer == self.playerTap) return self.layoutMode == YTMULyricsPanelLayoutModePhone && self.playerHidden;
     if (gestureRecognizer != self.dismissPan) return YES;
     return [self ytmu_dismissPanMayStartOnView:touch.view];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    // Watching for touches and the tap that brings the player back never
+    // take a touch from anything else (a tap on a line still seeks to it).
+    return gestureRecognizer == self.touchWatcher || gestureRecognizer == self.playerTap;
 }
 
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
@@ -1848,6 +1963,10 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
 
 - (void)ytmu_artworkTapped:(UITapGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateEnded) return;
+    if (self.layoutMode == YTMULyricsPanelLayoutModePhone) {
+        [self ytmu_setPlayerHidden:!self.playerHidden animated:YES];
+        return;
+    }
     [self ytmu_toggleImmersive];
 }
 
@@ -1882,8 +2001,10 @@ static CGRect YTMULyricsClampCardFrame(CGRect frame, CGRect area) {
               initialSpringVelocity:0.0
                             options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
                          animations:^{
-            [self ytmu_layoutRegular];
+            // Before the layout, which puts a phone's away player back out
+            // of sight.
             for (UIView *view in appearing) view.alpha = 1.0;
+            [self ytmu_layoutRegular];
             [self.syncedLyricsView layoutIfNeeded];
         } completion:nil];
     } else {
@@ -2039,6 +2160,111 @@ static NSString *const YTMULyricsBlobBreathKey = @"ytmu.blobBreath";
     [super didMoveToWindow];
     [self ytmu_updateNowPlayingTimer];
     [self ytmu_updateBackdropAnimation];
+    [self ytmu_schedulePlayerHide];
+}
+
+#pragma mark - The phone's player
+
+- (NSArray<UIView *> *)ytmu_playerViews {
+    NSMutableArray<UIView *> *views = [NSMutableArray arrayWithObjects:self.controlsView, self.sourceChipButton, self.textSizeChipButton,
+                                                                      self.translateButton, self.queueButton, nil];
+    if (self.routeButtonView) [views addObject:self.routeButtonView];
+    return views;
+}
+
+// Called by every layout pass, so the player follows playerHidden inside
+// an animation block too.
+- (void)ytmu_applyPlayerVisibility {
+    BOOL away = self.layoutMode == YTMULyricsPanelLayoutModePhone && self.playerHidden;
+    for (UIView *view in [self ytmu_playerViews]) {
+        view.alpha = away ? 0.0 : 1.0;
+        view.userInteractionEnabled = !away;
+    }
+}
+
+- (BOOL)ytmu_autoHidesPlayer {
+    return self.layoutMode == YTMULyricsPanelLayoutModePhone && self.window != nil && !UIAccessibilityIsVoiceOverRunning();
+}
+
+- (void)ytmu_schedulePlayerHide {
+    [self.playerHideTimer invalidate];
+    self.playerHideTimer = nil;
+    if (![self ytmu_autoHidesPlayer] || self.playerHidden) return;
+    self.playerHideTimer = [NSTimer timerWithTimeInterval:MAX(0.05, self.playerIdleSeconds)
+                                                   target:[YTMUWeakProxy proxyWithTarget:self]
+                                                 selector:@selector(ytmu_playerIdleTimerFired:)
+                                                 userInfo:nil
+                                                  repeats:NO];
+    self.playerHideTimer.tolerance = 0.2;
+    [[NSRunLoop mainRunLoop] addTimer:self.playerHideTimer forMode:NSRunLoopCommonModes];
+}
+
+- (void)ytmu_playerIdleTimerFired:(NSTimer *)timer {
+    self.playerHideTimer = nil;
+    if (![self ytmu_autoHidesPlayer] || self.playerHidden) return;
+    if (self.touchWatcher.touching || self.controlsView.progressSlider.isTracking || self.sheetContentView || self.showingQueue) {
+        [self ytmu_schedulePlayerHide];
+        return;
+    }
+    // Paused: the player stays; playing again (the app's report) starts
+    // the wait anew.
+    [self ytmu_prepareTransport];
+    [self.controlsView refresh];
+    if (!self.controlsView.displayedPlaying) return;
+    [self ytmu_setPlayerHidden:YES animated:YES];
+}
+
+- (void)ytmu_setPlayerHidden:(BOOL)hidden animated:(BOOL)animated {
+    if (hidden && self.layoutMode != YTMULyricsPanelLayoutModePhone) return;
+    [self.playerHideTimer invalidate];
+    self.playerHideTimer = nil;
+    if (hidden != self.playerHidden) {
+        self.playerHidden = hidden;
+        void (^changes)(void) = ^{
+            [self ytmu_layoutRegular];
+            [self.syncedLyricsView layoutIfNeeded];
+        };
+        if (animated && self.window) {
+            [UIView animateWithDuration:0.5
+                                  delay:0.0
+                 usingSpringWithDamping:0.92
+                  initialSpringVelocity:0.0
+                                options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                             animations:changes
+                             completion:nil];
+        } else {
+            changes();
+        }
+        UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
+        YTMULyricsLog(@"panel player %@", hidden ? @"put away" : @"shown");
+    }
+    if (!hidden) [self ytmu_schedulePlayerHide];
+}
+
+// VoiceOver reads what is on screen: the player comes back for it.
+- (void)ytmu_voiceOverDidChange:(NSNotification *)notification {
+    if (UIAccessibilityIsVoiceOverRunning() && self.playerHidden) [self ytmu_setPlayerHidden:NO animated:NO];
+}
+
+- (void)ytmu_playerTapped:(UITapGestureRecognizer *)tap {
+    if (tap.state != UIGestureRecognizerStateEnded || !self.playerHidden) return;
+    [self ytmu_setPlayerHidden:NO animated:YES];
+}
+
+// Paused, by whatever means: the player comes back and stays. Playing
+// again: it goes once left alone.
+- (void)ytmu_appPlayingDidChange:(NSNotification *)notification {
+    if (self.layoutMode != YTMULyricsPanelLayoutModePhone) return;
+    BOOL playing = [notification.userInfo[YTMULyricsAppPlayingKey] boolValue];
+    if (!playing) {
+        [self.playerHideTimer invalidate];
+        self.playerHideTimer = nil;
+        if (self.playerHidden) [self ytmu_setPlayerHidden:NO animated:self.window != nil];
+        [self.playerHideTimer invalidate];
+        self.playerHideTimer = nil;
+    } else if (!self.touchWatcher.touching) {
+        [self ytmu_schedulePlayerHide];
+    }
 }
 
 #pragma mark - Transport (buttons and keyboard)

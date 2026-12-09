@@ -14,8 +14,8 @@
 // itself out wide — cover, title and player on the left, lyrics on the
 // right, after Apple Music's iPad player — or tall in portrait. On a phone
 // it takes Apple Music's iPhone lyrics screen: a header row, the lyrics, and
-// the player with the tool buttons at the bottom; on its side, a smaller
-// wide layout. Only
+// the player with the tool buttons at the bottom, put away while a song
+// plays and brought back by a tap; on its side, a smaller wide layout. Only
 // the full-screen panel allows any of that; the player-tab overlay always
 // stays compact.
 
@@ -67,6 +67,15 @@
 // AirPlay among the tool buttons in the phone layouts (nil when AVKit has
 // no route picker).
 @property (readonly, nonatomic) UIView *routeButtonView;
+// The phone's player and tool buttons are put away (portrait only): they
+// go after playerIdleSeconds without a touch while a song plays, and come
+// back on a tap, a pause, or a tap on the cover. Never while VoiceOver
+// runs, a menu or up next is open, or a finger is down.
+@property (readonly, nonatomic) BOOL playerHidden;
+@property (assign, nonatomic) NSTimeInterval playerIdleSeconds;   // default 4
+- (void)ytmu_setPlayerHidden:(BOOL)hidden animated:(BOOL)animated;
+// What the idle timer runs (host tests call it instead of waiting).
+- (void)ytmu_playerIdleTimerFired:(NSTimer *)timer;
 // Top-centre grabber. The panel follows a downward drag that starts on it
 // (or anywhere outside the lyrics, the queue and the controls) and closes
 // when let go far or fast enough; see dismissPan.

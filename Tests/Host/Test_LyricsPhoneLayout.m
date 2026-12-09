@@ -1,6 +1,6 @@
 // The phone's lyrics panel: Apple Music's iPhone lyrics screen upright (a
-// header row, the lyrics, the player and a row of tools at the bottom), a
-// small wide layout on its side.
+// header row, the lyrics, the player and a row of tools at the bottom,
+// put away while a song plays), a small wide layout on its side.
 #import <UIKit/UIKit.h>
 #import "YTMUTestKit.h"
 #import "YTMUTestSettings.h"
@@ -139,6 +139,15 @@ YTMU_TEST(LyricsPhone_spec_onItsSide_coverLeft_lyricsRight_toolsAtTheEdge) {
 
 #pragma mark - The panel
 
+@interface YTMUPhoneFakeNowPlaying : NSObject
+@property (nonatomic) BOOL playingState;
+@end
+
+@implementation YTMUPhoneFakeNowPlaying
+- (void)didTapPlayButton { self.playingState = !self.playingState; }
+- (BOOL)isPlaying { return self.playingState; }
+@end
+
 static YTMULyricsPanelViewController *PhonePanel(CGSize size, id nowPlaying, UIWindow **outWindow) {
     UIWindow *window = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, size.width, size.height)];
     YTMULyricsPanelViewController *vc = [[YTMULyricsPanelViewController alloc] init];
@@ -159,6 +168,77 @@ static void PhoneInstallLyrics(void) {
     [manager setValue:YTMUTestSyncedResult(@"P", @"Phone Song", @"Artist", 30) forKey:@"currentResult"];
     [manager setValue:@(YTMULyricsFetchStateDone) forKey:@"state"];
     [[NSNotificationCenter defaultCenter] postNotificationName:YTMULyricsDidUpdateNotification object:manager];
+}
+
+static void PhonePostPlaying(id controller, BOOL playing) {
+    [[NSNotificationCenter defaultCenter] postNotificationName:YTMULyricsAppPlayingDidChangeNotification
+                                                        object:controller
+                                                      userInfo:@{YTMULyricsAppPlayingKey: @(playing)}];
+}
+
+YTMU_TEST(LyricsPhone_player_goesAwayWhilePlaying_andComesBack) {
+    PhoneInstallLyrics();
+    YTMUPhoneFakeNowPlaying *nowPlaying = [[YTMUPhoneFakeNowPlaying alloc] init];
+    nowPlaying.playingState = YES;
+    UIWindow *window = nil;
+    YTMULyricsPanelViewController *vc = PhonePanel(CGSizeMake(390, 844), nowPlaying, &window);
+    YTMULyricsTabOverlayView *overlay = vc.lyricsOverlayView;
+    YTMU_ASSERT_EQ_INT(overlay.layoutMode, YTMULyricsPanelLayoutModePhone);
+    CGRect shownLyrics = overlay.syncedLyricsView.frame;
+    YTMU_ASSERT(!overlay.playerHidden && overlay.controlsView.alpha > 0.99 && overlay.translateButton.alpha > 0.99, "the player shows first");
+
+    // Left alone while a song plays, it goes.
+    overlay.playerIdleSeconds = 0.2;
+    [overlay ytmu_setPlayerHidden:NO animated:NO];   // restart the wait at the short interval
+    YTMU_ASSERT(YTMUTestWaitUntil(2.0, ^BOOL{ return overlay.playerHidden; }), "put away after the idle time");
+    PhoneSpin(0.7);
+    YTMU_ASSERT(overlay.controlsView.alpha < 0.01 && overlay.translateButton.alpha < 0.01 && overlay.sourceChipButton.alpha < 0.01,
+                "player and tools faded out");
+    YTMU_ASSERT(!overlay.controlsView.userInteractionEnabled && !overlay.translateButton.userInteractionEnabled, "and untouchable");
+    YTMU_ASSERT(CGRectGetMaxY(overlay.syncedLyricsView.frame) > CGRectGetMaxY(shownLyrics) + 100, "the lyrics take the room: %@ was %@",
+                NSStringFromCGRect(overlay.syncedLyricsView.frame), NSStringFromCGRect(shownLyrics));
+    YTMU_ASSERT(CGRectGetMinY(overlay.syncedLyricsView.frame) == CGRectGetMinY(shownLyrics), "from the same top");
+    YTMU_ASSERT(overlay.syncedLyricsView.fontScale == YTMULyricsPanelFontScale(YTMULyricsPanelLayoutModePhone, NO), "at the same size");
+
+    // Paused from anywhere: it comes back and stays.
+    nowPlaying.playingState = NO;
+    PhonePostPlaying(nowPlaying, NO);
+    YTMU_ASSERT(!overlay.playerHidden, "a pause brings the player back");
+    PhoneSpin(0.8);
+    YTMU_ASSERT(!overlay.playerHidden && overlay.controlsView.alpha > 0.99, "and it stays while paused");
+    YTMU_ASSERT(CGRectEqualToRect(overlay.syncedLyricsView.frame, shownLyrics), "the lyrics make room again");
+
+    // Playing again: it goes again.
+    nowPlaying.playingState = YES;
+    PhonePostPlaying(nowPlaying, YES);
+    YTMU_ASSERT(YTMUTestWaitUntil(2.0, ^BOOL{ return overlay.playerHidden; }), "playing again puts it away again");
+
+    // Never while a menu is open.
+    [overlay ytmu_setPlayerHidden:NO animated:NO];
+    [overlay ytmu_presentLyricsMenu:overlay.menuButton];
+    PhoneSpin(0.6);
+    YTMU_ASSERT(!overlay.playerHidden, "the player stays while the menu is open");
+    [overlay ytmu_dismissSheet];
+    PhoneSpin(0.3);
+    [overlay ytmu_playerIdleTimerFired:nil];
+    YTMU_ASSERT(overlay.playerHidden, "and goes once it is closed");
+
+    // On its side there is room: nothing goes away.
+    CGRect frame = CGRectMake(0, 0, 844, 390);
+    window.frame = frame;
+    vc.view.frame = frame;
+    [vc.view layoutIfNeeded];
+    PhoneSpin(0.2);
+    YTMU_ASSERT_EQ_INT(overlay.layoutMode, YTMULyricsPanelLayoutModePhoneWide);
+    YTMU_ASSERT(!overlay.playerHidden && overlay.controlsView.alpha > 0.99, "a phone on its side shows its player");
+    [overlay ytmu_playerIdleTimerFired:nil];
+    PhoneSpin(0.6);
+    YTMU_ASSERT(!overlay.playerHidden, "and keeps it");
+    [overlay ytmu_setPlayerHidden:YES animated:NO];
+    YTMU_ASSERT(!overlay.playerHidden, "putting it away is only for an upright phone");
+
+    window.rootViewController = nil;
+    window.hidden = YES;
 }
 
 YTMU_TEST(LyricsPhone_menu_isABottomSheet_withThePlayerSwitch_andNoLyricsOnly) {

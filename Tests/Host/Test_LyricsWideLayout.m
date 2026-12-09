@@ -1027,6 +1027,7 @@ YTMU_TEST(LyricsWide_panel_portraitIPad_usesTallLayout_phoneUsesThePhoneLayout) 
     YTMU_ASSERT(fabs(CGRectGetMaxX(lastTool.frame) - CGRectGetMaxX(spec.toolRowFrame)) < 0.5, "the buttons shown are spread edge to edge: %@ in %@",
                 NSStringFromCGRect(lastTool.frame), NSStringFromCGRect(spec.toolRowFrame));
     YTMU_ASSERT(!vc.prefersHomeIndicatorAutoHidden, "home indicator stays on an upright phone");
+    YTMU_ASSERT(!overlay.playerHidden, "the player shows first");
 
     // On its side: the small wide layout.
     WideSetPanelSize(window, vc, CGSizeMake(844, 390));
@@ -2410,6 +2411,8 @@ YTMU_TEST(LyricsWide_panel_queueButton_swapsTheLyricsForUpNext) {
     WideSpin(0.45);
     YTMU_ASSERT(overlay.showingQueue && !overlay.queueView.hidden && overlay.queueView.alpha > 0.99, "the queue takes the lyrics' place on the phone");
     YTMU_ASSERT(CGRectGetMaxY(overlay.queueView.frame) <= CGRectGetMinY(overlay.controlsView.frame), "above the player");
+    [overlay ytmu_playerIdleTimerFired:nil];
+    YTMU_ASSERT(!overlay.playerHidden, "the player stays while up next is open");
     [overlay.queueButton sendActionsForControlEvents:UIControlEventTouchUpInside];
     WideSpin(0.45);
     YTMU_ASSERT(!overlay.showingQueue, "and back to the lyrics");
@@ -2678,6 +2681,12 @@ YTMU_TEST(LyricsWide_lyricsKeepFollowing_onThePhone) {
     WideSpin(0.3);
     vc.view.alpha = 1.0;
     WideCheckStillFollowing(lyrics, &line, @"the phone panel faded out and in");
+    [panel ytmu_setPlayerHidden:YES animated:YES];
+    WideSpin(0.7);
+    WideCheckStillFollowing(lyrics, &line, @"the player put away");
+    [panel ytmu_setPlayerHidden:NO animated:YES];
+    WideSpin(0.7);
+    WideCheckStillFollowing(lyrics, &line, @"the player brought back");
     WideSetPanelSize(panelWindow, vc, CGSizeMake(844, 390));
     WideSpin(0.3);
     WideCheckStillFollowing(lyrics, &line, @"the phone turned on its side");
