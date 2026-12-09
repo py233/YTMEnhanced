@@ -11,9 +11,9 @@
 
 static YTMULyricsResult *JapaneseResult(NSString *source, NSUInteger lines) {
     YTMULyricsResult *r = [[YTMULyricsResult alloc] init];
-    r.sourceName = source; r.title = @"夜に駆ける"; r.artists = @[@"YOASOBI"];
+    r.sourceName = source; r.title = @"星を数える"; r.artists = @[@"HIKARIBA"];
     NSMutableArray *arr = [NSMutableArray array];
-    NSArray *texts = @[@"沈むように溶けてゆくように", @"二人だけの空が広がる夜に", @"さよならだけだった", @"その一言で全てが分かった"];
+    NSArray *texts = @[@"灯りが消えても歩いてゆこう", @"白い鳥が遠くの空へ飛んだ", @"まだ眠れないままで", @"小さな声で名前を呼んでた"];
     for (NSUInteger i = 0; i < lines; i++) {
         [arr addObject:[YTMULyricLine lineWithTime:@"" timeInMs:(NSTimeInterval)(i * 1000) durationMs:1000 text:texts[i % texts.count]]];
     }
@@ -51,7 +51,7 @@ YTMU_TEST(Romanization_japaneseLyrics_getRomanizedThroughThePipeline) {
     [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];
     [m setValue:@[p] forKey:@"providers"];
 
-    [m refreshWithInfo:YTMUTestInfo(@"v-ja", @"夜に駆ける", @"YOASOBI")];
+    [m refreshWithInfo:YTMUTestInfo(@"v-ja", @"星を数える", @"HIKARIBA")];
     YTMU_ASSERT(YTMUTestWaitUntil(8, ^BOOL{
         NSArray *r = m.currentResult.romanizedLineTexts;
         return r.count == 6 && [r[0] length] > 0 && [r[5] length] > 0;
@@ -84,7 +84,7 @@ YTMU_TEST(Romanization_songChangeMidBatch_stopsRequests) {
     [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];
     [m setValue:@[p] forKey:@"providers"];
 
-    [m refreshWithInfo:YTMUTestInfo(@"v-ja-long", @"夜に駆ける", @"YOASOBI")];
+    [m refreshWithInfo:YTMUTestInfo(@"v-ja-long", @"星を数える", @"HIKARIBA")];
     YTMU_ASSERT(YTMUTestWaitUntil(5, ^BOOL{ return server.requests.count >= 1; }), "batch never started");
     [m clearCurrent];                                    // user skips the song
     NSUInteger soon = server.requests.count;

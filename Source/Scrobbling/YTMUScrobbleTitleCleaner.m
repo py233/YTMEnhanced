@@ -13,8 +13,7 @@
 // embedded in the title rather than glued onto the end with a slash.
 //
 // This list is hand-curated and intentionally incomplete: there are
-// hundreds of voicebanks. We cover the ones the user's library shows
-// and the canonical lineup. Match is case-insensitive against the
+// hundreds of voicebanks. We cover the common ones. Match is case-insensitive against the
 // exact suffix (after slash), so additions later are trivial.
 static NSArray<NSString *> *YTMUSCKnownVoicebanks(void) {
     static NSArray<NSString *> *list;
@@ -59,8 +58,8 @@ static BOOL YTMUSCSuffixIsKnownVoicebank(NSString *suffix) {
 }
 
 // "Mostly ASCII" — used to detect romaji / English-translation
-// suffixes on CJK-titled songs (e.g. "醒めない孤独の殺し方 - Samenai
-// Kodokuno Koroshikata"). We say "mostly" because YT Music uploaders
+// suffixes on CJK-titled songs (e.g. "眠れない夜の過ごし方 - Nemurenai
+// Yoruno Sugoshikata"). We say "mostly" because YT Music uploaders
 // sometimes mix in CJK punctuation in the romaji block; a strict
 // 100% ASCII check would miss those.
 static BOOL YTMUSCIsMostlyASCII(NSString *str) {
@@ -144,8 +143,8 @@ static NSString *YTMUSCApplyRules(NSString *input, NSArray<NSArray *> *rules) {
         //
         // TRAILING side has a subtle constraint: we only strip dashes
         // when they're SEPARATED from the body by whitespace (residue
-        // pattern like "Cher - " left over after stripping "- Topic").
-        // A dash glued directly to the last character ("Suzaku-朱雀-")
+        // pattern like "Brin - " left over after stripping "- Topic").
+        // A dash glued directly to the last character ("Genbu-玄武-")
         // is part of the artist name itself — kanji-romanization alias
         // formats commonly end in "-" and stripping it sends scrobbles
         // to a 0-listener orphan instead of the user's real entry.
@@ -236,12 +235,12 @@ static NSArray<NSArray *> *YTMUSCArtistRules(void) {
     dispatch_once(&onceToken, ^{
         rules = @[
             // YouTube auto-suffix on "ArtistName - Topic" auto-generated
-            // channels. Examples: "Cher - Topic", "Hatsune Miku - Topic".
+            // channels. Examples: "Brin - Topic", "Hatsune Miku - Topic".
             @[YTMUSCRegex(@"\\s*[\\-\\u2013\\u2014]\\s*Topic\\s*$", NSRegularExpressionCaseInsensitive), @""],
             // VEVO channel suffix.
             @[YTMUSCRegex(@"\\s*VEVO\\s*$", NSRegularExpressionCaseInsensitive), @""],
             // Trailing parenthesized junk on the artist field. Real
-            // artist names occasionally have parens (e.g. "P!nk (Live)"
+            // artist names occasionally have parens (e.g. "P!xi (Live)"
             // wouldn't have parens in their artist label) — when in
             // doubt, drop the parens chunk.
             @[YTMUSCRegex(@"\\s*\\(.*\\)\\s*$", 0), @""],
@@ -322,9 +321,9 @@ static BOOL YTMUSCTrySplitTitle(NSString *track,
 
 // Normalize an artist string for fuzzy equality. Collapses common
 // multi-artist separators ("×", "&", "・", ",", "·", "、") into a
-// single canonical form so we can compare "tosho_aTe × ukaihi"
-// against "tosho_aTe & ukaihi" without a false negative. Also
-// lowercases and trims punctuation tails like "Seeka ." → "seeka".
+// single canonical form so we can compare "kuro_aMe × hanabi"
+// against "kuro_aMe & hanabi" without a false negative. Also
+// lowercases and trims punctuation tails like "Veeka ." → "seeka".
 NSString *YTMUScrobbleNormalizeArtistForCompare(NSString *s) {
     if (s.length == 0) return @"";
     NSString *trimmed = [s stringByTrimmingCharactersInSet:
@@ -354,10 +353,10 @@ NSString *YTMUScrobbleNormalizeArtistForCompare(NSString *s) {
 
 // Strip trailing " / Suffix" patterns when Suffix is either a copy
 // of the artist (YT Music's redundant "Title / Artist" upload
-// convention — `Twilight Line / HACHI` when artist is HACHI) or a
-// known VOCALOID voicebank (`プラスティック / 初音ミク`). We keep
+// convention — `Evening Rail / KOHAKU` when artist is KOHAKU) or a
+// known VOCALOID voicebank (`セラミック / 初音ミク`). We keep
 // "/ Suffix" otherwise so legitimate slashes in the title survive
-// (e.g. AC/DC, "He/Him").
+// (e.g. AB/CD, "He/Him").
 static NSString *YTMUSCStripSlashSuffix(NSString *track, NSString *artist) {
     if (track.length == 0) return track;
     // Last unescaped slash in the string. Splitting on the LAST one
@@ -381,7 +380,7 @@ static NSString *YTMUSCStripSlashSuffix(NSString *track, NSString *artist) {
     NSString *right = [track substringFromIndex:NSMaxRange(slashRange)];
     left = [left stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     right = [right stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    // Trim trailing punctuation like "Seeka ." → "Seeka" so the
+    // Trim trailing punctuation like "Veeka ." → "Veeka" so the
     // equality check survives YT Music's odd spacing/punctuation
     // conventions.
     NSCharacterSet *trailingPunct = [NSCharacterSet characterSetWithCharactersInString:@" .。、,，"];
@@ -394,9 +393,9 @@ static NSString *YTMUSCStripSlashSuffix(NSString *track, NSString *artist) {
     if (YTMUSCLooksLikeFeaturing(rightCleaned)) return track;
 
     // Before comparing, drop trailing featuring credits from the
-    // right side so e.g. "utumiyqcom × ukaihi (feat. HATSUNE MIKU)"
-    // still matches an artist field of "utumiyqcom & ukaihi", and
-    // "弓絃 feat.初音ミク" matches "弓絃". Two passes: parenthesized
+    // right side so e.g. "kazamiqcom × hanabi (feat. HATSUNE MIKU)"
+    // still matches an artist field of "kazamiqcom & hanabi", and
+    // "絃月 feat.初音ミク" matches "絃月". Two passes: parenthesized
     // first, then bare suffix. Both target the *trailing* feat
     // credit only; legitimate "ArtistA feat. ArtistB" mid-string
     // artist labels stay intact.
@@ -407,7 +406,7 @@ static NSString *YTMUSCStripSlashSuffix(NSString *track, NSString *artist) {
         featParen = YTMUSCRegex(@"\\s*\\(\\s*(?:feat\\.|featuring|ft\\.)[^)]*\\)\\s*$", NSRegularExpressionCaseInsensitive);
         // `\\b` after the keyword catches both "feat. X" (space) and
         // "feat.X" (no space) — common in YT-uploaded Japanese
-        // titles like "弓絃 feat.初音ミク". `\\.?` makes the period
+        // titles like "絃月 feat.初音ミク". `\\.?` makes the period
         // optional so plain `featuring` matches too. The trailing
         // `\\S.+$` requires at least one non-space character after
         // so we don't strip a dangling " feat." with no target.
@@ -424,7 +423,7 @@ static NSString *YTMUSCStripSlashSuffix(NSString *track, NSString *artist) {
     BOOL suffixIsVoicebank = YTMUSCSuffixIsKnownVoicebank(rightCleaned);
     if (!suffixIsArtist && !suffixIsVoicebank) return track;
     // Capture any feat. credit that lived on the slash side and
-    // re-attach it to the left so we keep "弓絃 feat.初音ミク" → title
+    // re-attach it to the left so we keep "絃月 feat.初音ミク" → title
     // gets "(feat. 初音ミク)" rather than dropping the credit. Last.fm
     // canonical Vocaloid entries typically carry the feat. credit.
     static NSRegularExpression *featCapture;
@@ -469,8 +468,8 @@ static NSString *YTMUSCStripSlashSuffix(NSString *track, NSString *artist) {
 }
 
 // Strip trailing " - Romaji"/"- English" annotation when the title
-// is mostly CJK and the suffix is mostly ASCII (e.g. "醒めない孤独の
-// 殺し方 - Samenai Kodokuno Koroshikata"). Preserves featuring
+// is mostly CJK and the suffix is mostly ASCII (e.g. "眠れない夜の
+// 過ごし方 - Nemurenai Yoruno Sugoshikata"). Preserves featuring
 // credits and song-internal dashes ("Black - White") that don't
 // match this CJK-vs-ASCII contrast.
 //
@@ -504,15 +503,15 @@ static NSString *YTMUSCStripRomajiSuffix(NSString *track) {
     // side IS the featuring credit, don't dismantle it.
     if (YTMUSCLooksLikeFeaturing(right)) return track;
     // Only strip when the contrast is clear: CJK title + ASCII-heavy
-    // suffix. This catches "醒めない... - Samenai Kodokuno..." but
-    // leaves "Mako - Our Story" alone (both sides are ASCII —
+    // suffix. This catches "眠れない... - Nemurenai Yoruno..." but
+    // leaves "Rino - Our Tale" alone (both sides are ASCII —
     // probably a real two-part title).
     if (!(YTMUSCIsMostlyCJK(left) && YTMUSCIsMostlyASCII(right))) {
         return track;
     }
     // Extract any (feat. X) or trailing bare "feat. X" credit from
     // the romaji side and append it to the left so feat. credit
-    // survives the strip. Without this, "胡蝶の夢 - Life is but a
+    // survives the strip. Without this, "泡沫の夢 - Life is but a
     // dream (feat. HATSUNE MIKU)" would lose the Hatsune Miku credit
     // and miss the canonical last.fm entry.
     static NSRegularExpression *featExtract;
@@ -650,7 +649,7 @@ static NSUInteger YTMUSCLastSlashPosition(NSString *s) {
 
 // Used only inside +subArtistsForArtist:. Whether `s` contains BOTH
 // ASCII letters AND CJK characters — used to detect "English-CJK
-// alias" artist fields like "Suzaku-朱雀-" / "Suzaku-朱雀" where the
+// alias" artist fields like "Genbu-玄武-" / "Genbu-玄武" where the
 // hyphen joins romanization to original-language name, and the
 // hyphen-split halves are each a real artist alias on last.fm.
 static BOOL YTMUSCArtistHasAsciiAndCJK(NSString *s) {
@@ -677,9 +676,9 @@ static BOOL YTMUSCArtistHasAsciiAndCJK(NSString *s) {
         NSString *p = [raw stringByTrimmingCharactersInSet:
                        [NSCharacterSet whitespaceAndNewlineCharacterSet]];
         // Also trim leading/trailing hyphen leftovers from edge-junk
-        // residue (e.g. "Suzaku" pulled from "Suzaku-朱雀-" — middle
+        // residue (e.g. "Genbu" pulled from "Genbu-玄武-" — middle
         // empty token would be "" before trim, but a real piece like
-        // "朱雀" might come with stray dashes after the split).
+        // "玄武" might come with stray dashes after the split).
         p = [p stringByTrimmingCharactersInSet:
              [NSCharacterSet characterSetWithCharactersInString:@"-–— "]];
         if (p.length < 2) return;
@@ -719,15 +718,15 @@ static BOOL YTMUSCArtistHasAsciiAndCJK(NSString *s) {
     // Step 3: English-CJK alias on hyphen. Only when the artist string
     // mixes ASCII letters AND CJK characters do we split on `-` / `–` /
     // `—` — this conservatively avoids breaking ASCII names that
-    // legitimately use hyphens ("Jay-Z", "AC-DC", "FKA-twigs").
-    // Catches "Suzaku-朱雀" / "Suzaku-朱雀-" → exposes "Suzaku" alone
+    // legitimately use hyphens ("Ray-Q", "AB-CD", "XYZ-twigs").
+    // Catches "Genbu-玄武" / "Genbu-玄武-" → exposes "Genbu" alone
     // (3,313-listener canonical) instead of the orphan alias.
     //
     // CRITICAL: only ADD the ASCII half, NOT the CJK half. The CJK
     // side of an English-CJK alias is the original-language name and
     // almost always collides with an unrelated CJK artist on last.fm
-    // (e.g. splitting "Suzaku-朱雀-" we get "朱雀" which is a 7,058-
-    // listener traditional-music artist, NOTHING to do with Suzaku
+    // (e.g. splitting "Genbu-玄武-" we get "玄武" which is a 7,058-
+    // listener traditional-music artist, NOTHING to do with Genbu
     // the Vocaloid producer). Submitting to that collision would be
     // worse than submitting to the orphan alias.
     if (YTMUSCArtistHasAsciiAndCJK(full)) {
@@ -780,7 +779,7 @@ static BOOL YTMUSCArtistHasAsciiAndCJK(NSString *s) {
 
     // Third pass: strip YT Music's "Title / Artist" / "Title /
     // Voicebank" appendage and "Title - Romaji" annotation. These
-    // patterns appear hundreds of times in the user's library and
+    // patterns are common and
     // last.fm has no way to canonicalize them away on its end.
     cleanedTrack = YTMUSCStripSlashSuffix(cleanedTrack, cleanedArtist);
     cleanedTrack = YTMUSCStripRomajiSuffix(cleanedTrack);

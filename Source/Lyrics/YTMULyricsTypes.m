@@ -401,8 +401,8 @@ static NSUInteger YTMULevenshtein(NSString *a, NSString *b) {
 }
 
 // YES when `needle` occurs in `haystack` as a whole word or segment — the
-// characters around the match are not letters or digits. "Hi Ren" inside
-// "Hi Ren (Official Audio)" qualifies; "Sun" inside "Sunflower" does not.
+// characters around the match are not letters or digits. "Hi Zen" inside
+// "Hi Zen (Official Audio)" qualifies; "Sky" inside "Skyflower" does not.
 static BOOL YTMULyricsContainsAtBoundary(NSString *haystack, NSString *needle) {
     NSString *trimmed = [needle stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (!trimmed.length || !haystack.length) return NO;
@@ -421,10 +421,10 @@ CGFloat YTMULyricsSimilarity(NSString *left, NSString *right) {
     if (!a.length || !b.length) return 0;
     if ([a isEqualToString:b]) return 1;
     // Containment counts as near-equality when the strings are of
-    // comparable length ("terminal" inside "ハテterminal") or when the
-    // shorter one is a whole segment of the longer ("Hi Ren" inside
-    // "Hi Ren (Official Audio)"). A short title buried inside a longer word
-    // ("Sun" in "Sunflower") is a different song and falls through to the
+    // comparable length ("terminal" inside "ナミwindless") or when the
+    // shorter one is a whole segment of the longer ("Hi Zen" inside
+    // "Hi Zen (Official Audio)"). A short title buried inside a longer word
+    // ("Sky" in "Skyflower") is a different song and falls through to the
     // edit distance.
     NSUInteger shorter = MIN(a.length, b.length);
     NSUInteger longer = MAX(a.length, b.length);

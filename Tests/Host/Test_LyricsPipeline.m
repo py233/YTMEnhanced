@@ -83,7 +83,7 @@ YTMU_TEST(Pipeline_wrongSongHit_isDiscarded_plainSimilarBecomesFallback_syncedSi
     YTMUTestFakeLyricsProvider *p1 = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"P1"];
     YTMUTestFakeLyricsProvider *p2 = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"P2"];
     YTMUTestFakeLyricsProvider *p3 = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"P3"];
-    p1.result = YTMUTestSyncedResult(@"P1", @"Completely Different Track", @"Somebody Else", 10);
+    p1.result = YTMUTestSyncedResult(@"P1", @"Completely Different Track", @"Someone Else", 10);
     p2.result = YTMUTestPlainResult(@"P2", @"Right Song", @"Artist", 10);
     p3.result = YTMUTestSyncedResult(@"P3", @"Right Song", @"Artist", 10);
     YTMULyricsManager *m = ManagerWithProviders(@[p1, p2, p3], nil);
@@ -152,17 +152,17 @@ YTMU_TEST(Pipeline_lowQualityRaw_triggersNormalizeRepass_andBetterHitReplacesIt)
     // supplies. The re-pass must find P2 and replace P1.
     YTMUTestFakeLyricsProvider *p1 = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"P1"];
     YTMUTestFakeLyricsProvider *p2 = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"P2"];
-    p1.result = YTMUTestPlainResult(@"P1", @"【MV】ハテ (Official)", @"Uploader Channel", 10);
+    p1.result = YTMUTestPlainResult(@"P1", @"【MV】ナミ (Official)", @"Uploader Channel", 10);
     p2.result = nil;
     YTMUTestFakeLLM *llm = [[YTMUTestFakeLLM alloc] init];
-    llm.responseText = @"{\"title_primary\":\"ハテ\",\"title_alts\":[],\"artist_primary\":\"Qeiru\",\"artist_alts\":[],\"language\":\"ja\",\"confidence\":0.9}";
+    llm.responseText = @"{\"title_primary\":\"ナミ\",\"title_alts\":[],\"artist_primary\":\"Keoru\",\"artist_alts\":[],\"language\":\"ja\",\"confidence\":0.9}";
     [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
     [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
 
     YTMULyricsManager *m = ManagerWithProviders(@[p1, p2], @{@"translationProvider": @"fake"});
     // P2 answers only when asked with the normalized title/artist.
-    YTMULyricsResult *canonical = YTMUTestSyncedResult(@"P2", @"ハテ", @"Qeiru", 20);
-    [m refreshWithInfo:YTMUTestInfo(@"v-repass", @"【MV】ハテ (Official)", @"Uploader Channel")];
+    YTMULyricsResult *canonical = YTMUTestSyncedResult(@"P2", @"ナミ", @"Keoru", 20);
+    [m refreshWithInfo:YTMUTestInfo(@"v-repass", @"【MV】ナミ (Official)", @"Uploader Channel")];
     YTMU_ASSERT(WaitForState(m, YTMULyricsFetchStateDone, 5), "raw pass never finished");
     YTMU_ASSERT_EQ_STR(m.currentResult.sourceName, @"P1");
     // arm P2 for the re-pass (it is searched with candidate info after the debounce)
@@ -170,8 +170,8 @@ YTMU_TEST(Pipeline_lowQualityRaw_triggersNormalizeRepass_andBetterHitReplacesIt)
     YTMU_ASSERT(YTMUTestWaitUntil(6, ^BOOL{ return [m.currentResult.sourceName isEqualToString:@"P2"]; }),
                 "re-pass did not replace P1 with P2 (llm calls=%lu, p2 searches=%lu, last title=%@)",
                 (unsigned long)llm.callCount, (unsigned long)p2.searchCount, p2.lastInfo.title);
-    YTMU_ASSERT_EQ_STR(p2.lastInfo.title, @"ハテ");
-    YTMU_ASSERT_EQ_STR(p2.lastInfo.artist, @"Qeiru");
+    YTMU_ASSERT_EQ_STR(p2.lastInfo.title, @"ナミ");
+    YTMU_ASSERT_EQ_STR(p2.lastInfo.artist, @"Keoru");
     YTMU_ASSERT_EQ_INT(m.currentResult.lines.count, 20);
 }
 

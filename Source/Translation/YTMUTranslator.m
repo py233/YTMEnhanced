@@ -110,7 +110,7 @@ static void YTMUCompleteOnMain(void (^block)(void)) {
 // against the source's blank pattern.
 //
 // Naïve "look at the edges" rules don't work when the song's source
-// has a blank at BOTH ends (e.g. Hi Ren on LRCLib: leading and
+// has a blank at BOTH ends (e.g. Hi Zen on LRCLib: leading and
 // trailing silent intro/outro). In that case both candidates have
 // blank edges and edge-only inspection guesses wrong half the time.
 //

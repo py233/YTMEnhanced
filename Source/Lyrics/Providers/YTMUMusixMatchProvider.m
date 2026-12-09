@@ -177,8 +177,8 @@ static NSString *const YTMUMusixMatchAppIdKey = @"musixmatch_appId";
 }
 
 // The titles to try, best first. matcher.track.get is a fuzzy matcher but it
-// still misses on YouTube-shaped titles ("Delete (Official Audio)",
-// "Artist - Delete"), which is why this provider used to be the only one
+// still misses on YouTube-shaped titles ("Erase (Official Audio)",
+// "Artist - Erase"), which is why this provider used to be the only one
 // reporting "no match" on tracks Musixmatch demonstrably has: it sent
 // `alternativeTitle` — the microformat video title, the noisiest one we hold —
 // verbatim and gave up after one attempt, while LRCLIB and NetEase both strip

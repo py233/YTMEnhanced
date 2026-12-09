@@ -125,7 +125,7 @@ YTMU_TEST(MusixMatch_sendsOnlyCookieNameValuePairsBack) {
 }
 
 // This provider used to be the only one reporting "no match" on tracks
-// Musixmatch demonstrably has (Ninajirachi's "Delete" among them): it sent the
+// Musixmatch demonstrably has (Vexalune's "Erase" among them): it sent the
 // microformat video title verbatim and gave up after one attempt, and it sent
 // q_duration=0 when the duration was unknown, which makes the matcher match
 // nothing.
@@ -134,7 +134,7 @@ YTMU_TEST(MusixMatch_cleansTheSearchTitle_triesASecondCandidate_andOmitsZeroDura
     NSString *lrc = @"[00:01.00]line one\n[00:05.00]line two\n[00:09.00]line three\n";
     NSString *hit = [NSString stringWithFormat:
         @"{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"macro_calls\":{"
-        @"\"matcher.track.get\":{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"track\":{\"track_id\":42,\"track_name\":\"Delete\",\"artist_name\":\"Ninajirachi\"}}}},"
+        @"\"matcher.track.get\":{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"track\":{\"track_id\":42,\"track_name\":\"Erase\",\"artist_name\":\"Vexalune\"}}}},"
         @"\"track.lyrics.get\":{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"lyrics\":{\"lyrics_body\":\"line one\\nline two\\nline three\"}}}},"
         @"\"track.subtitles.get\":{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"subtitle_list\":[{\"subtitle\":{\"subtitle_body\":\"%@\"}}]}}}"
         @"}}}}", [lrc stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"]];
@@ -148,13 +148,13 @@ YTMU_TEST(MusixMatch_cleansTheSearchTitle_triesASecondCandidate_andOmitsZeroDura
             return [@"{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"user_token\":\"tok-search\"}}}" dataUsingEncoding:NSUTF8StringEncoding];
         }
         // Musixmatch only knows the clean title; the raw video title misses.
-        BOOL clean = [req.path containsString:@"q_track=Delete&"] || [req.path hasSuffix:@"q_track=Delete"];
+        BOOL clean = [req.path containsString:@"q_track=Erase&"] || [req.path hasSuffix:@"q_track=Erase"];
         return [(clean ? hit : miss) dataUsingEncoding:NSUTF8StringEncoding];
     };
 
     YTMUMusixMatchProvider *provider = ProviderOn(server);
-    YTMULyricsSearchInfo *info = YTMUTestInfo(@"v-mxm", @"Delete (Official Audio)", @"Ninajirachi");
-    info.alternativeTitle = @"Ninajirachi - Delete (Official Audio)";
+    YTMULyricsSearchInfo *info = YTMUTestInfo(@"v-mxm", @"Erase (Official Audio)", @"Vexalune");
+    info.alternativeTitle = @"Vexalune - Delete (Official Audio)";
     info.duration = 0;   // unknown, as it is before the player reports it
 
     __block YTMULyricsResult *result = nil; __block NSError *error = nil; __block BOOL done = NO;
@@ -166,14 +166,14 @@ YTMU_TEST(MusixMatch_cleansTheSearchTitle_triesASecondCandidate_andOmitsZeroDura
     YTMU_ASSERT(result.lineTexts.count == 4 && result.isSynced,
                 "the cleaned title should have matched: %lu lines", (unsigned long)result.lineTexts.count);
     YTMU_ASSERT([result.lineTexts containsObject:@"line one"], "lyrics text: %@", result.lineTexts);
-    YTMU_ASSERT_EQ_STR(result.title, @"Delete");
+    YTMU_ASSERT_EQ_STR(result.title, @"Erase");
 
     NSMutableArray<NSString *> *tracks = [NSMutableArray array];
     for (YTMUTestHTTPRequest *r in server.requests) {
         if ([r.path containsString:@"macro.subtitles.get"]) [tracks addObject:r.path];
     }
     YTMU_ASSERT(tracks.count >= 1, "no lyrics query was made");
-    YTMU_ASSERT([tracks.firstObject containsString:@"q_track=Delete"],
+    YTMU_ASSERT([tracks.firstObject containsString:@"q_track=Erase"],
                 "the noise-stripped title must be tried first, got %@", tracks.firstObject);
     for (NSString *path in tracks) {
         YTMU_ASSERT(![path containsString:@"q_duration=0"], "an unknown duration must not be sent as 0: %@", path);
@@ -192,7 +192,7 @@ YTMU_TEST(MusixMatch_apiLevel401_reMintsTheToken_insteadOfReportingNoMatch) {
         @"\"track.lyrics.get\":{\"message\":{\"header\":{\"status_code\":404}}},"
         @"\"track.subtitles.get\":{\"message\":{\"header\":{\"status_code\":404}}}}}}}";
     NSString *hit = @"{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"macro_calls\":{"
-        @"\"matcher.track.get\":{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"track\":{\"track_id\":7,\"track_name\":\"Delete\",\"artist_name\":\"Ninajirachi\"}}}},"
+        @"\"matcher.track.get\":{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"track\":{\"track_id\":7,\"track_name\":\"Erase\",\"artist_name\":\"Vexalune\"}}}},"
         @"\"track.lyrics.get\":{\"message\":{\"header\":{\"status_code\":200},\"body\":{\"lyrics\":{\"lyrics_body\":\"one\\ntwo\"}}}}}}}}";
 
     __block NSInteger tokensMinted = 0;
@@ -211,7 +211,7 @@ YTMU_TEST(MusixMatch_apiLevel401_reMintsTheToken_insteadOfReportingNoMatch) {
     };
 
     YTMUMusixMatchProvider *provider = ProviderOn(server);
-    YTMULyricsSearchInfo *info = YTMUTestInfo(@"v-401", @"Delete", @"Ninajirachi");
+    YTMULyricsSearchInfo *info = YTMUTestInfo(@"v-401", @"Erase", @"Vexalune");
     info.duration = 180;
 
     __block YTMULyricsResult *result = nil; __block NSError *error = nil; __block BOOL done = NO;
@@ -236,7 +236,7 @@ YTMU_TEST(MusixMatch_persistent401_surfacesTheReason_notASilentMiss) {
         return [@"{\"message\":{\"header\":{\"status_code\":401,\"hint\":\"renew\"},\"body\":{\"macro_calls\":{}}}}" dataUsingEncoding:NSUTF8StringEncoding];
     };
     YTMUMusixMatchProvider *provider = ProviderOn(server);
-    YTMULyricsSearchInfo *info = YTMUTestInfo(@"v-401b", @"Delete", @"Ninajirachi");
+    YTMULyricsSearchInfo *info = YTMUTestInfo(@"v-401b", @"Erase", @"Vexalune");
     info.duration = 180;
 
     __block YTMULyricsResult *result = nil; __block NSError *error = nil; __block BOOL done = NO;

@@ -33,8 +33,8 @@
 
 static YTMULyricsResult *FixJapaneseResult(NSString *source, NSUInteger lines) {
     YTMULyricsResult *r = [[YTMULyricsResult alloc] init];
-    r.sourceName = source; r.title = @"夜に駆ける"; r.artists = @[@"YOASOBI"];
-    NSArray *texts = @[@"沈むように溶けてゆくように", @"二人だけの空が広がる夜に", @"さよならだけだった", @"その一言で全てが分かった"];
+    r.sourceName = source; r.title = @"星を数える"; r.artists = @[@"HIKARIBA"];
+    NSArray *texts = @[@"灯りが消えても歩いてゆこう", @"白い鳥が遠くの空へ飛んだ", @"まだ眠れないままで", @"小さな声で名前を呼んでた"];
     NSMutableArray *arr = [NSMutableArray array];
     for (NSUInteger i = 0; i < lines; i++) {
         [arr addObject:[YTMULyricLine lineWithTime:@"" timeInMs:(NSTimeInterval)(i * 1000) durationMs:1000 text:texts[i % texts.count]]];
@@ -66,7 +66,7 @@ YTMU_TEST(Romanization_sourceSwapMidBatch_isDiscarded_notCached) {
     [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];
     [m setValue:@[p] forKey:@"providers"];
 
-    YTMULyricsSearchInfo *info = YTMUTestInfo(@"v-drift", @"夜に駆ける", @"YOASOBI");
+    YTMULyricsSearchInfo *info = YTMUTestInfo(@"v-drift", @"星を数える", @"HIKARIBA");
     [m refreshWithInfo:info];
     YTMU_ASSERT(YTMUTestWaitUntil(5, ^BOOL{ return server.requests.count >= 1; }), "batch never started");
 
@@ -231,10 +231,10 @@ YTMU_TEST(LyricsCache_storeIsCopyOnWrite) {
 YTMU_TEST(Pipeline_repassHit_isCachedUnderOriginalKey) {
     YTMUTestFakeLyricsProvider *p1 = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"P1"];
     YTMUTestFakeLyricsProvider *p2 = [[YTMUTestFakeLyricsProvider alloc] initWithName:@"P2"];
-    p1.result = YTMUTestPlainResult(@"P1", @"【MV】ハテ (Official)", @"Uploader Channel", 10);
+    p1.result = YTMUTestPlainResult(@"P1", @"【MV】ナミ (Official)", @"Uploader Channel", 10);
     p2.result = nil;
     YTMUTestFakeLLM *llm = [[YTMUTestFakeLLM alloc] init];
-    llm.responseText = @"{\"title_primary\":\"ハテ\",\"title_alts\":[],\"artist_primary\":\"Qeiru\",\"artist_alts\":[],\"language\":\"ja\",\"confidence\":0.9}";
+    llm.responseText = @"{\"title_primary\":\"ナミ\",\"title_alts\":[],\"artist_primary\":\"Keoru\",\"artist_alts\":[],\"language\":\"ja\",\"confidence\":0.9}";
     [[YTMUTranslator sharedTranslator] setValue:@{@"fake": llm} forKey:@"providers"];
     [[YTMULyricsTitleNormalizer sharedNormalizer] clearCache];
     YTMUTestSetSettings(@{@"YTMUltimateIsEnabled": @YES, @"syncedLyricsEnabled": @YES, @"lyricsTranslationEnabled": @NO,
@@ -244,10 +244,10 @@ YTMU_TEST(Pipeline_repassHit_isCachedUnderOriginalKey) {
     [m clearCurrent]; [[YTMULyricsCache sharedCache] clearAll];
     [m setValue:@[p1, p2] forKey:@"providers"];
 
-    YTMULyricsSearchInfo *original = YTMUTestInfo(@"v-repass-key", @"【MV】ハテ (Official)", @"Uploader Channel");
+    YTMULyricsSearchInfo *original = YTMUTestInfo(@"v-repass-key", @"【MV】ナミ (Official)", @"Uploader Channel");
     [m refreshWithInfo:original];
     YTMU_ASSERT(YTMUTestWaitUntil(5, ^BOOL{ return m.state == YTMULyricsFetchStateDone; }), "raw pass never finished");
-    p2.result = YTMUTestSyncedResult(@"P2", @"ハテ", @"Qeiru", 20);
+    p2.result = YTMUTestSyncedResult(@"P2", @"ナミ", @"Keoru", 20);
     YTMU_ASSERT(YTMUTestWaitUntil(6, ^BOOL{ return [m.currentResult.sourceName isEqualToString:@"P2"]; }), "re-pass did not replace P1");
 
     NSString *originalKey = [YTMULyricsCache cacheKeyForInfo:original source:@"P2"];

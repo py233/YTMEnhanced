@@ -291,10 +291,10 @@ static BOOL YTMURefreshLyricsFromPlayerNow(YTPlayerViewController *player, NSStr
 
     // CRITICAL: `playerResponse` is the full video-context player
     // response — its videoDetails.title carries the COMPLETE upload
-    // title (e.g. "Qeiru - ハテ (feat. IA)") which lyric DBs like
+    // title (e.g. "Keoru - ナミ (feat. IA)") which lyric DBs like
     // NetEase index by. `contentPlayerResponse` is YT Music's
     // song-mode wrapper which simplifies the title to just the
-    // album-track name (e.g. "Terminal") and strips out the part
+    // album-track name (e.g. "Windless") and strips out the part
     // that makes the song actually findable in NetEase.
     //
     // An earlier change here flipped these around after seeing
@@ -397,8 +397,8 @@ static BOOL YTMURefreshLyricsFromPlayerNow(YTPlayerViewController *player, NSStr
 
     // YT Music's player response gives us a "song"-shaped view of
     // metadata: description is stripped and the title is often the
-    // simplified album-track name (e.g. just "Terminal") rather than
-    // the full video title (e.g. "ハテ - Terminal (feat. IA)"). The
+    // simplified album-track name (e.g. just "Windless") rather than
+    // the full video title (e.g. "ナミ - Windless (feat. IA)"). The
     // InnerTube fetcher pulls the canonical video-side metadata; if
     // it's already cached, inject it synchronously here so the lyrics
     // pipeline searches with the right title from the start.
@@ -420,8 +420,8 @@ static BOOL YTMURefreshLyricsFromPlayerNow(YTPlayerViewController *player, NSStr
             // didn't have. NetEase indexes by the video title for
             // doujin / vocaloid uploads, so using the simplified song
             // title routinely hits an unrelated track that just happens
-            // to share the simplified name (K-pop "Terminal" matched
-            // for Qeiru's "ハテ - Terminal (feat. IA)").
+            // to share the simplified name (K-pop "Windless" matched
+            // for Keoru's "ナミ - Windless (feat. IA)").
             if (cached.canonicalTitle.length &&
                 ![cached.canonicalTitle isEqualToString:info.title] &&
                 YTMUCanonicalTitleIsBetter(cached.canonicalTitle, info.title)) {

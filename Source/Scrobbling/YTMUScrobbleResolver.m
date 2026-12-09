@@ -32,17 +32,17 @@ static NSString *const kListenBrainzCacheKey = @"listenbrainz_metadataCache";
 //   1 = original `track.getCorrection` entries (no "listeners" field)
 //   2 = `track.search` single-candidate (primary only)
 //   3 = `track.search` multi-candidate (primary + slash-L/R + romaji)
-//   4 = adds sub-artist split candidates (e.g. "zuki & 初音ミク" tried
-//       as "zuki" + "初音ミク" on the primary track, since last.fm
+//   4 = adds sub-artist split candidates (e.g. "roki & 初音ミク" tried
+//       as "roki" + "初音ミク" on the primary track, since last.fm
 //       canonical often lives under just one of the collaborators)
-//   5 = adds English-CJK alias hyphen split ("Suzaku-朱雀-" → "Suzaku")
+//   5 = adds English-CJK alias hyphen split ("Genbu-玄武-" → "Genbu")
 //       AND artist.getInfo fallback when track.search misses entirely
 //       (submit to the most popular sub-artist alias even when the
 //       specific track has no canonical entry)
 //   6 = restricts hyphen-split sub-artists to ASCII-only fragments —
-//       v5 was promoting unrelated CJK same-name artists (e.g. "朱雀"
+//       v5 was promoting unrelated CJK same-name artists (e.g. "玄武"
 //       7,058 listeners is a traditional-music artist that has
-//       nothing to do with Suzaku the Vocaloid producer)
+//       nothing to do with Genbu the Vocaloid producer)
 //   7 = removes artist.getInfo popularity fallback. v5/v6 attached
 //       scrobbles to "the most popular sub-artist" when no track-level
 //       canonical was found, but that's just guessing — a popular
@@ -51,8 +51,8 @@ static NSString *const kListenBrainzCacheKey = @"listenbrainz_metadataCache";
 //       real last.fm entry; if no candidate hits, we cache miss and
 //       let Tier 3 LLM / cleaned values handle submission.
 //   8 = cleaner now preserves trailing dashes when they're glued to
-//       the last char ("Suzaku-朱雀-" kept as-is, not stripped to
-//       "Suzaku-朱雀"). Tracks whose raw artist had a trailing dash
+//       the last char ("Genbu-玄武-" kept as-is, not stripped to
+//       "Genbu-玄武"). Tracks whose raw artist had a trailing dash
 //       previously cached under the stripped form — invalidate so
 //       the new (correct) cleaned artist drives the search.
 static NSInteger const kLastFMCacheSchemaVersion = 8;
@@ -157,8 +157,8 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
     //    don't keep blocking us from trying the new candidates.
     //
     // 2) POISONED TRACK NAME — written by a pre-fix build that didn't
-    //    verify result.track overlapped the input, e.g. MIMI search
-    //    returning "いいじゃない" as winner for "消えない温度".
+    //    verify result.track overlapped the input, e.g. RIRU search
+    //    returning "まあいいか" as winner for "溶けない氷点".
     //
     // Either condition → invalidate + remove + fall through to fresh
     // search.
@@ -265,10 +265,10 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
 
 // Does `resultArtist` plausibly refer to the same artist as our input
 // `inputArtist`? Three accept rules in priority order:
-//   1) Normalized equality ("MIMI" ≈ "MiMi", "tosho_aTe" ≈ "tosho_aTe")
+//   1) Normalized equality ("RIRU" ≈ "RiRu", "kuro_aMe" ≈ "kuro_aMe")
 //   2) Either side contains the other as a substring after normalize
-//      (handles "PIKASONIC & Tatsunoshin" vs input "PIKASONIC", or
-//      input "PIKASONIC & Tatsunoshin" vs result "PIKASONIC")
+//      (handles "TOKAMERIC & Kanenoshin" vs input "TOKAMERIC", or
+//      input "TOKAMERIC & Kanenoshin" vs result "TOKAMERIC")
 //   3) Reject otherwise — random tracks with the same title but a
 //      different artist must not win.
 - (BOOL)artist:(NSString *)resultArtist matchesInput:(NSString *)inputArtist {
@@ -287,9 +287,9 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
 
 // Normalize a track title for similarity compare. Lowercase, drop
 // feat. credits, then keep only letters / digits / CJK characters
-// — strips all punctuation and whitespace so "海辺の電話ボックス !"
-// matches "海辺の電話ボックス" and "Fiction (feat. IA)" matches
-// plain "Fiction". Used to prevent last.fm's fuzzy search from
+// — strips all punctuation and whitespace so "駅前の古い時計台 !"
+// matches "駅前の古い時計台" and "Fable (feat. IA)" matches
+// plain "Fable". Used to prevent last.fm's fuzzy search from
 // returning unrelated same-artist tracks as winners.
 - (NSString *)normalizeTrackForCompare:(NSString *)s {
     if (s.length == 0) return @"";
@@ -335,8 +335,8 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
 // Why this matters: last.fm `track.search` is fuzzy. When the input
 // track is niche / missing on last.fm, it falls back to returning
 // the input ARTIST's popular tracks — wholly unrelated songs. Without
-// this check, "消えない温度 (feat. KAFU)" by MIMI gets matched to
-// MIMI's "いいじゃない" (375 listeners) — a completely different song.
+// this check, "溶けない氷点 (feat. KAFU)" by RIRU gets matched to
+// RIRU's "まあいいか" (375 listeners) — a completely different song.
 // The artist filter alone is not enough; we must verify the track
 // name actually resembles what the user is playing.
 - (BOOL)track:(NSString *)resultTrack matchesInput:(NSString *)inputTrack {
@@ -346,14 +346,14 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
     if ([r isEqualToString:i]) return YES;
     NSString *shorter = r.length <= i.length ? r : i;
     NSString *longer = r.length <= i.length ? i : r;
-    // Sub-4-char shorter side is too ambiguous (e.g. "追憶" 2 chars
+    // Sub-4-char shorter side is too ambiguous (e.g. "残響" 2 chars
     // would match many unrelated tracks containing those chars).
     // Only an exact normalized match is allowed in that range.
     if (shorter.length < 4) return NO;
     if (![longer containsString:shorter]) return NO;
     // The shorter form has to cover at least half the longer form to
     // count as "same song with extra annotation" — avoids matching
-    // "Sky" inside "Skyrocket" or "風" inside "風時計".
+    // "Sky" inside "Skyrocket" or "風" inside "砂時計".
     double ratio = (double)shorter.length / (double)longer.length;
     return ratio >= 0.5;
 }
@@ -416,7 +416,7 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
 
     // Compute track-shape candidates first, then cartesian with the
     // artist candidates. This covers cases where the canonical entry
-    // lives at e.g. "flow" by "Suzaku" (slash-L track × sub-artist
+    // lives at e.g. "flow" by "Genbu" (slash-L track × sub-artist
     // alias) — neither dimension alone is enough.
     NSArray<NSString *> *artistsToTry = [YTMUScrobbleTitleCleaner subArtistsForArtist:artist];
 
@@ -426,7 +426,7 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
     // Slash-left: when raw is "X / Y" and the cleaner didn't recognize
     // Y as artist/voicebank, we keep the full form as primary. But X
     // alone is sometimes the canonical entry with more listeners (e.g.
-    // rinri 終着 / 鳴花ヒメ = 23 listeners, 終着 alone = 43).
+    // nonri 始発 / 鳴花ヒメ = 23 listeners, 始発 alone = 43).
     YTMUScrobbleCleanedMeta *slashL = [YTMUScrobbleTitleCleaner
                                        slashLeftVariantForTrack:listen.trackName
                                                          artist:listen.artist
@@ -446,9 +446,9 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
     }
 
     // Romaji: ASCII side of "CJK - Romaji" split. last.fm's canonical
-    // sometimes is the ROMAJI form (tosho_aTe "Shizume Chiku Zensen"
-    // 350 listeners vs CJK 0), sometimes the CJK form (MiMi
-    // "海辺の電話ボックス" 355 vs romaji 3).
+    // sometimes is the ROMAJI form (kuro_aMe "Nagare Machi Kouro"
+    // 350 listeners vs CJK 0), sometimes the CJK form (RiRu
+    // "駅前の古い時計台" 355 vs romaji 3).
     YTMUScrobbleCleanedMeta *romajiVariant = [YTMUScrobbleTitleCleaner
                                               romajiVariantForTrack:listen.trackName
                                                              artist:listen.artist
@@ -522,8 +522,8 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
         // listeners desc, take top. Then pick the global winner across
         // candidates by listener count. The artist filter uses the
         // FULL input artist so a sub-artist search returning the
-        // canonical "Zuki" still passes substring match against
-        // "zuki & 初音ミク".
+        // canonical "Roki" still passes substring match against
+        // "roki & 初音ミク".
         YTMULastFMSearchResult *winner = nil;
         NSString *winnerLabel = nil;
         NSMutableArray<NSString *> *summary = [NSMutableArray array];
@@ -604,8 +604,8 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
     //
     // ONLY applies to legacy entries — new search-based entries
     // carry a "listeners" field, and their result CAN legitimately
-    // equal the cleaned form (e.g. English-pop "Sad Machine" by
-    // "Porter Robinson" — cleaned input matches canonical exactly).
+    // equal the cleaned form (e.g. English-pop "Glad Engine" by
+    // "Hollis Marrow" — cleaned input matches canonical exactly).
     // Treating those as echo would block legitimate canonicalization
     // and trigger unnecessary Tier 3 LLM calls on already-canonical
     // English tracks.
@@ -782,7 +782,7 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
     NSString *llmArtist = result.artistCandidates.firstObject;
     // Apply LLM title when we still don't have a correction. The
     // title is the high-value signal — it strips bilingual romaji
-    // tails ("- Samenai Kodokuno Koroshikata"), VOCALOID brackets,
+    // tails ("- Nemurenai Yoruno Sugoshikata"), VOCALOID brackets,
     // and "[Official Music Video]"-style cruft that last.fm's
     // corrections doesn't catch for non-English titles.
     if (llmTitle.length && !listen.correctedTrack.length) {
@@ -800,10 +800,10 @@ static NSInteger const kLastFMCacheSchemaVersion = 8;
     //   * The lyrics-path normalizer extracts "the real composer"
     //     (Vocaloid producer) which is correct for lyrics search but
     //     wrong for scrobble attribution when the YT uploader IS the
-    //     creator (e.g. `tosho_aTe` is their own producer alias).
+    //     creator (e.g. `kuro_aMe` is their own producer alias).
     //   * Tier 3 only fires AFTER Tier 2 missed for the cleaned
     //     artist — so when the channel-name attribution has its own
-    //     popular canonical on last.fm (tosho_aTe / *Luna / etc.),
+    //     popular canonical on last.fm (kuro_aMe / *Luna / etc.),
     //     we already submitted to it and Tier 3 is skipped.
     //   * When Tier 3 DOES fire, the channel name has no canonical.
     //     In that case the LLM-suggested artist (original producer)

@@ -204,7 +204,7 @@ static NSString *const YTMULDESystemPrompt =
 #pragma mark - Verification
 
 // Normalize a line for "is this in the description" comparison: trim
-// whitespace and fold full-width/half-width so 「いきる　」 and "いきる"
+// whitespace and fold full-width/half-width so 「あるく　」 and "あるく"
 // match, but DON'T case-fold or strip punctuation — Japanese kanji vs
 // hiragana etc. should NOT compare equal.
 - (NSString *)verifyKeyForLine:(NSString *)line {

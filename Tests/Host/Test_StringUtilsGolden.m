@@ -13,15 +13,15 @@ typedef struct { NSString *in; int chinese, kana, cjk, romanizable, needsRoman; 
 
 YTMU_TEST(StringUtils_golden_normalize_compact_strip_splitArtists) {
     static YTMUStringRow rows[] = {
-    {@"Qeiru - ハテ (feat. IA) [Official Music Video]", @"qeiru - ﾊﾃ (feat. ia) [official music video]", @"qeiruﾊﾃfeatiaofficialmusicvideo", @"Qeiru - ハテ", @"Qeiru - ハテ (|. IA)"},
-    {@"【MV】Terminal / Qeiru feat. IA「初音ミク」(Official)", @"【mv】terminal / qeiru feat. ia｢初音ﾐｸ｣(official)", @"mvterminalqeirufeatia初音ﾐｸofficial", @"Terminal / Qeiru", @"Terminal|Qeiru|. IA「初音ミク」"},
+    {@"Keoru - ナミ (feat. IA) [Official Music Video]", @"keoru - ﾅﾐ (feat. ia) [official music video]", @"keoruﾅﾐfeatiaofficialmusicvideo", @"Keoru - ナミ", @"Keoru - ナミ (|. IA)"},
+    {@"【MV】Windless / Keoru feat. IA「初音ミク」(Official)", @"【mv】windless / keoru feat. ia｢初音ﾐｸ｣(official)", @"mvwindlesskeorufeatia初音ﾐｸofficial", @"Windless / Keoru", @"Windless|Keoru|. IA「初音ミク」"},
     {@"iPod Touch", @"ipod touch", @"ipodtouch", @"iPod Touch", @"iPod Touch"},
     {@"IPOD  touch ", @"ipod touch", @"ipodtouch", @"IPOD touch", @"IPOD touch"},
     {@"Ｆｕｌｌｗｉｄｔｈ　Ｔｅｘｔ", @"fullwidth text", @"fullwidthtext", @"Ｆｕｌｌｗｉｄｔｈ Ｔｅｘｔ", @"Ｆｕｌｌｗｉｄｔｈ Ｔｅｘｔ"},
     {@"Café Déjà Vu – Remix (Lyric Video)", @"cafe deja vu – remix (lyric video)", @"cafedejavuremixlyricvideo", @"Café Déjà Vu – Remix", @"Café Déjà Vu – Remix"},
     {@"song_title_with_underscores", @"song title with underscores", @"songtitlewithunderscores", @"song_title_with_underscores", @"song_title_with_underscores"},
     {@"A & B feat. C, D and E / F｜G", @"a & b feat. c, d and e / f|g", @"abfeatcdandefg", @"A & B", @"A|B|. C|D|E|F|G"},
-    {@"夜に駆ける / YOASOBI", @"夜に駆ける / yoasobi", @"夜に駆けるyoasobi", @"夜に駆ける / YOASOBI", @"夜に駆ける|YOASOBI"},
+    {@"星を数える / HIKARIBA", @"星を数える / hikariba", @"星を数えるhikariba", @"星を数える / HIKARIBA", @"星を数える|HIKARIBA"},
     {@"Hello, World! 123", @"hello, world! 123", @"helloworld123", @"Hello, World! 123", @"Hello|World! 123"},
     {@"   ", @"", @"", @"", @""},
     {@"", @"", @"", @"", @""},
@@ -29,11 +29,11 @@ YTMU_TEST(StringUtils_golden_normalize_compact_strip_splitArtists) {
     {@"abc", @"abc", @"abc", @"abc", @"abc"},
     {@"ab", @"ab", @"ab", @"ab", @"ab"},
     {@"a", @"a", @"a", @"a", @"a"},
-    {@"THE MUSMUS - タイムカプセル (Official Video)", @"the musmus - ﾀｲﾑｶﾌﾟｾﾙ (official video)", @"themusmusﾀｲﾑｶﾌﾟｾﾙofficialvideo", @"THE MUSMUS - タイムカプセル", @"THE MUSMUS - タイムカプセル"},
-    {@"Hi Ren", @"hi ren", @"hiren", @"Hi Ren", @"Hi Ren"},
-    {@"hi ren (official audio)", @"hi ren (official audio)", @"hirenofficialaudio", @"hi ren", @"hi ren"},
-    {@"Ex Luna Scientia", @"ex luna scientia", @"exlunascientia", @"Ex Luna Scientia", @"Ex Luna Scientia"},
-    {@"消えない温度 (feat. 初音ミク)", @"消えない温度 (feat. 初音ﾐｸ)", @"消えない温度feat初音ﾐｸ", @"消えない温度", @"消えない温度 (|. 初音ミク)"},
+    {@"THE PALLET - ペーパーランプ (Official Video)", @"the pallet - ﾍﾟｰﾊﾟｰﾗﾝﾌﾟ (official video)", @"thepalletﾍﾟｰﾊﾟｰﾗﾝﾌﾟofficialvideo", @"THE PALLET - ペーパーランプ", @"THE PALLET - ペーパーランプ"},
+    {@"Hi Zen", @"hi zen", @"hizen", @"Hi Zen", @"Hi Zen"},
+    {@"hi zen (official audio)", @"hi zen (official audio)", @"hizenofficialaudio", @"hi zen", @"hi zen"},
+    {@"Ex Nova Scientia", @"ex nova scientia", @"exnovascientia", @"Ex Nova Scientia", @"Ex Nova Scientia"},
+    {@"溶けない氷点 (feat. 初音ミク)", @"溶けない氷点 (feat. 初音ﾐｸ)", @"溶けない氷点feat初音ﾐｸ", @"溶けない氷点", @"溶けない氷点 (|. 初音ミク)"},
     {@"公式ミュージックビデオ 歌詞付き", @"公式ﾐｭｰｼﾞｯｸﾋﾞﾃﾞｵ 歌詞付き", @"公式ﾐｭｰｼﾞｯｸﾋﾞﾃﾞｵ歌詞付き", @"", @""},
     };
     for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
@@ -48,13 +48,13 @@ YTMU_TEST(StringUtils_golden_normalize_compact_strip_splitArtists) {
 YTMU_TEST(StringUtils_golden_similarity) {
     static YTMUSimRow rows[] = {
     {@"iPod Touch", @"iPod Touch (iPod Touch)", 0.940000},
-    {@"ハテ", @"ハテ - Terminal", 0.200000},
-    {@"Hi Ren", @"Hi Ren (Official Audio)", 0.940000},
-    {@"Terminal", @"タイムカプセル", 0.000000},
+    {@"ナミ", @"ナミ - Windless", 0.200000},
+    {@"Hi Zen", @"Hi Zen (Official Audio)", 0.940000},
+    {@"Windless", @"ペーパーランプ", 0.000000},
     {@"abc", @"abd", 0.666667},
     {@"", @"x", 0.000000},
-    {@"Ex Luna Scientia", @"Ex Luna Scientia", 1.000000},
-    {@"夜に駆ける", @"夜に駆ける / YOASOBI", 0.940000},
+    {@"Ex Nova Scientia", @"Ex Nova Scientia", 1.000000},
+    {@"星を数える", @"星を数える / HIKARIBA", 0.940000},
     {@"Café", @"Cafe", 1.000000},
     {@"AB", @"ab", 1.000000},
     };
@@ -102,7 +102,7 @@ YTMU_TEST(StringUtils_similarityLoop_isFast) {
     // A NetEase-sized scoring workload: 160 candidates × 8 title variants.
     NSMutableArray *candidates = [NSMutableArray array];
     for (int i = 0; i < 160; i++) [candidates addObject:[NSString stringWithFormat:@"候補曲 %d (feat. Artist %d) Official", i, i % 7]];
-    NSArray *titles = @[@"候補曲 12", @"Terminal", @"ハテ", @"タイムカプセル", @"夜に駆ける", @"Song", @"Official Video", @"候補曲 150 (feat. Artist 3)"];
+    NSArray *titles = @[@"候補曲 12", @"Windless", @"ナミ", @"ペーパーランプ", @"星を数える", @"Song", @"Official Video", @"候補曲 150 (feat. Artist 3)"];
     CFTimeInterval t0 = CACurrentMediaTime();
     double acc = 0;
     for (NSString *c in candidates) for (NSString *t in titles) acc += YTMULyricsSimilarity(c, t);

@@ -33,9 +33,9 @@
 }
 
 // YTPlayerViewController reports currentVideoMediaTime /
-// currentVideoTotalMediaTime as seconds, but real devices have also been
-// seen handing back millisecond-scale values for the duration (see commit
-// afd7a9e), so this guesses the unit from magnitude:
+// currentVideoTotalMediaTime as seconds, but some devices hand back
+// millisecond-scale values for the duration, so this guesses the unit from
+// magnitude:
 //   - duration > 10000 is taken to be milliseconds; a rawTime that fits
 //     the seconds-scale duration is seconds, one that fits the ms-scale
 //     duration is already ms;

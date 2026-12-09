@@ -8,7 +8,7 @@ YTMU_TEST(PlaybackTime_unitHeuristic_table) {
     YTMU_ASSERT_EQ_INT((long long)[s normalizedPlaybackTimeMsForRawTime:65.25 duration:197], 65250);
     // player already in ms for time, seconds for duration → passthrough
     YTMU_ASSERT_EQ_INT((long long)[s normalizedPlaybackTimeMsForRawTime:65250 duration:197], 65250);
-    // both in ms (observed on device, commit afd7a9e) → passthrough
+    // both in ms (observed on device) → passthrough
     YTMU_ASSERT_EQ_INT((long long)[s normalizedPlaybackTimeMsForRawTime:65250 duration:197000], 65250);
     // seconds time with ms duration → ms out
     YTMU_ASSERT_EQ_INT((long long)[s normalizedPlaybackTimeMsForRawTime:65.25 duration:197000], 65250);

@@ -67,9 +67,9 @@ YTMU_TEST(LRC_offsetShiftsEarlier_multiTimestampLinesExpand_wordTagsStripped) {
 }
 
 YTMU_TEST(Similarity_shortTitleInsideLongTitle_isNotNearEqual) {
-    YTMU_ASSERT(YTMULyricsSimilarity(@"Sun", @"Sunflower") < 0.6, "got %.2f", YTMULyricsSimilarity(@"Sun", @"Sunflower"));
-    YTMU_ASSERT(YTMULyricsSimilarity(@"Terminal", @"ハテ - Terminal") >= 0.9, "comparable-length containment stays near-equal: %.2f", YTMULyricsSimilarity(@"Terminal", @"ハテ - Terminal"));
-    YTMU_ASSERT(YTMULyricsSimilarity(@"夜に駆ける", @"夜に駆ける") == 1, "identical");
+    YTMU_ASSERT(YTMULyricsSimilarity(@"Sky", @"Skyflower") < 0.6, "got %.2f", YTMULyricsSimilarity(@"Sky", @"Skyflower"));
+    YTMU_ASSERT(YTMULyricsSimilarity(@"Windless", @"ナミ - Windless") >= 0.9, "comparable-length containment stays near-equal: %.2f", YTMULyricsSimilarity(@"Windless", @"ナミ - Windless"));
+    YTMU_ASSERT(YTMULyricsSimilarity(@"星を数える", @"星を数える") == 1, "identical");
     YTMU_ASSERT(YTMULyricsSimilarity(@"", @"x") == 0, "empty");
 }
 
@@ -128,8 +128,8 @@ YTMU_TEST(TitleCleaner_stripsPlatformNoise_keepsVersionMarkers_dropsArtistSuffix
     YTMU_ASSERT_EQ_STR(meta.artist, @"Artist");
     meta = [YTMUScrobbleTitleCleaner cleanTrack:@"Song (Live)" artist:@"Artist" album:@"Album"];
     YTMU_ASSERT([meta.track containsString:@"Live"] && [meta.album isEqualToString:@"Album"], "recording-version markers are kept: %@", meta.track);
-    meta = [YTMUScrobbleTitleCleaner cleanTrack:@"ハテ / Qeiru" artist:@"Qeiru" album:nil];
-    YTMU_ASSERT_EQ_STR(meta.track, @"ハテ");
+    meta = [YTMUScrobbleTitleCleaner cleanTrack:@"ナミ / Keoru" artist:@"Keoru" album:nil];
+    YTMU_ASSERT_EQ_STR(meta.track, @"ナミ");
     meta = [YTMUScrobbleTitleCleaner cleanTrack:nil artist:nil album:nil];
     YTMU_ASSERT(meta.track != nil && meta.artist != nil && meta.album != nil, "nil inputs yield empty strings, never nil");
 }
@@ -138,12 +138,12 @@ YTMU_TEST(ScrobbleResolver_artistAndTrackMatchRules) {
     YTMUScrobbleResolver *resolver = [YTMUScrobbleResolver sharedResolver];
     YTMU_ASSERT_EQ_STR(YTMUScrobbleNormalizeArtistForCompare(@" 初音ミク × 鏡音リン "), @"初音ミク&鏡音リン");
     YTMU_ASSERT_EQ_STR(YTMUScrobbleNormalizeArtistForCompare(@"IA, ONE"), @"ia&one");
-    YTMU_ASSERT([resolver artist:@"YOASOBI" matchesInput:@"yoasobi"], "case-insensitive equality");
-    YTMU_ASSERT([resolver artist:@"Qeiru feat. IA" matchesInput:@"Qeiru"], "containment with ≥3 chars");
+    YTMU_ASSERT([resolver artist:@"HIKARIBA" matchesInput:@"hikariba"], "case-insensitive equality");
+    YTMU_ASSERT([resolver artist:@"Keoru feat. IA" matchesInput:@"Keoru"], "containment with ≥3 chars");
     YTMU_ASSERT(![resolver artist:@"IA" matchesInput:@"Diana"], "two-letter names never match by containment");
-    YTMU_ASSERT_EQ_STR([resolver normalizeTrackForCompare:@"Fiction (feat. IA)!"], @"fiction");
-    YTMU_ASSERT([resolver track:@"海辺の電話ボックス" matchesInput:@"海辺の電話ボックス !"], "punctuation-insensitive track equality");
-    YTMU_ASSERT(![resolver track:@"いいじゃない" matchesInput:@"消えない温度"], "different songs by the same artist do not match");
+    YTMU_ASSERT_EQ_STR([resolver normalizeTrackForCompare:@"Fable (feat. IA)!"], @"fable");
+    YTMU_ASSERT([resolver track:@"駅前の古い時計台" matchesInput:@"駅前の古い時計台 !"], "punctuation-insensitive track equality");
+    YTMU_ASSERT(![resolver track:@"まあいいか" matchesInput:@"溶けない氷点"], "different songs by the same artist do not match");
 }
 
 YTMU_TEST(GoogleTranslate_markerSplit_toleratesSpacing_andBreakFallback) {

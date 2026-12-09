@@ -49,7 +49,7 @@ static NSDictionary *OCModel(NSString *identifier, NSString *recommended, NSDict
     };
 }
 
-// A cut-down copy of the real Go catalog's shapes (2026-11-30).
+// A cut-down copy of the real Go catalog's shapes.
 static NSDictionary *OCCatalog(NSString *base) {
     NSDictionary *openai = @{@"base_url": [base stringByAppendingString:@"/openai/v1"]};
     NSDictionary *anthropic = @{@"base_url": [base stringByAppendingString:@"/anthropic/v1"]};

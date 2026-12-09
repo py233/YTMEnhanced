@@ -12,12 +12,12 @@ NS_ASSUME_NONNULL_BEGIN
 //   into the description, we have to re-fetch from the public endpoint.
 //
 // • Canonical title: YT Music distinguishes "song" entries (from album
-//   metadata, often with a simplified title like just "Terminal") from
+//   metadata, often with a simplified title like just "Windless") from
 //   "video" entries (the actual upload title, often the full
-//   "ハテ - Terminal (feat. IA)"). The KVC path we have on the player
+//   "ナミ - Windless (feat. IA)"). The KVC path we have on the player
 //   gives us the song title; lyric DBs index by the video title. Using
 //   the simplified song title to search NetEase routinely hits an
-//   unrelated K-pop track that happens to be called "Terminal", whereas
+//   unrelated K-pop track that happens to be called "Windless", whereas
 //   searching by the full video title finds the right entry.
 //
 // All callbacks are dispatched on the main queue.

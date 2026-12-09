@@ -53,7 +53,7 @@ static const NSTimeInterval YTMUNetEaseStrictSoftDurationDelta = 15;         // 
 static const CGFloat YTMUNetEaseStrictTitleForSoftDuration = 0.90;          // …this good
 static const CGFloat YTMUNetEaseStrictMinArtist = 0.35;                       // unless the title is essentially exact…
 static const CGFloat YTMUNetEaseStrictTitleOverridesArtist = 0.92;           // …this good
-static const CGFloat YTMUNetEaseStrictMinArtistAmbiguousLatin = 0.55;        // short Latin titles ("Terminal") need the artist
+static const CGFloat YTMUNetEaseStrictMinArtistAmbiguousLatin = 0.55;        // short Latin titles ("Windless") need the artist
 static const CGFloat YTMUNetEaseStrictMinScore = 1.55;
 // Inexact gate (looser copy of the above).
 static const CGFloat YTMUNetEaseInexactMinTitle = 0.62;

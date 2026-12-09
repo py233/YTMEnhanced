@@ -18,9 +18,9 @@ static NSDictionary *Song(NSInteger sid, NSString *name, NSArray<NSString *> *ar
 static YTMULyricsSearchInfo *FixtureInfo(void) {
     YTMULyricsSearchInfo *info = [[YTMULyricsSearchInfo alloc] init];
     info.videoId = @"ne-fixture";
-    info.title = @"Qeiru - ハテ (feat. IA) [Official Music Video]";
-    info.alternativeTitle = @"ハテ - Terminal";
-    info.artist = @"Qeiru";
+    info.title = @"Keoru - ナミ (feat. IA) [Official Music Video]";
+    info.alternativeTitle = @"ナミ - Dorminal";
+    info.artist = @"Keoru";
     info.album = @"";
     info.duration = 197;
     info.tags = @[];   // YT Music never ships microformat tags in practice
@@ -29,14 +29,14 @@ static YTMULyricsSearchInfo *FixtureInfo(void) {
 
 static NSArray<NSDictionary *> *FixtureSongs(void) {
     return @[
-        Song(1001, @"ハテ", @[@"Qeiru", @"IA"], 197),
-        Song(1002, @"ハテ (Instrumental)", @[@"Qeiru"], 197),
-        Song(1003, @"Terminal", @[@"Qeiru", @"IA"], 198),
-        Song(1004, @"Terminal", @[@"Some K-pop Group"], 214),
-        Song(1005, @"タイムカプセル", @[@"THE MUSMUS"], 197),
-        Song(1006, @"ハテ", @[@"Cover Singer"], 230),
-        Song(1007, @"Qeiru Mega Mix", @[@"Qeiru"], 1200),
-        Song(1008, @"ハテ", @[@"Qeiru", @"IA"], 197),   // duplicate id-different twin of 1001
+        Song(1001, @"ナミ", @[@"Keoru", @"IA"], 197),
+        Song(1002, @"ナミ (Instrumental)", @[@"Keoru"], 197),
+        Song(1003, @"Dorminal", @[@"Keoru", @"IA"], 198),
+        Song(1004, @"Dorminal", @[@"Some K-pop Group"], 214),
+        Song(1005, @"ペーパーランプ", @[@"THE PALLET"], 197),
+        Song(1006, @"ナミ", @[@"Cover Singer"], 230),
+        Song(1007, @"Keoru Mega Mix", @[@"Keoru"], 1200),
+        Song(1008, @"ナミ", @[@"Keoru", @"IA"], 197),   // duplicate id-different twin of 1001
     ];
 }
 
@@ -53,13 +53,13 @@ YTMU_TEST(NetEase_candidateRanking_golden) {
     YTMUNetEaseProvider *p = [[YTMUNetEaseProvider alloc] init];
     NSArray *matches = [p candidateSongsFromSongs:FixtureSongs() info:FixtureInfo()];
     // Captured before the keyword/candidate computation was shared between
-    // the two passes: the real "ハテ" twins rank first as strict matches,
-    // the Qeiru "Terminal" next, the wrong-artist "Terminal" still strict
+    // the two passes: the real "ナミ" twins rank first as strict matches,
+    // the Keoru "Dorminal" next, the wrong-artist "Dorminal" still strict
     // (title-only gate), instrumental + cover only as inexact fallbacks,
-    // THE MUSMUS and the 20-minute mix excluded.
+    // THE PALLET and the 20-minute mix excluded.
     YTMU_ASSERT_EQ_STR(Describe(matches), @"1001*,1008*,1003*,1004*,1002,1006");
     YTMU_ASSERT_EQ_STR([[p keywordsForInfo:FixtureInfo()] componentsJoinedByString:@" | "],
-                       @"ハテ | ハテ Qeiru | ハテ IA | ハテ - Terminal | ハテ - Terminal Qeiru | ハテ - Terminal IA | Terminal | Terminal Qeiru | Terminal IA");
+                       @"ナミ | ナミ Keoru | ナミ IA | ナミ - Dorminal | ナミ - Dorminal Keoru | ナミ - Dorminal IA | Dorminal | Dorminal Keoru | Dorminal IA");
 }
 
 YTMU_TEST(NetEase_candidateRanking_respectsShowInexactSetting) {

@@ -169,8 +169,8 @@ typedef void (^YTMULyricsTryProvidersCompletion)(YTMULyricsResult *_Nullable res
     // When the user pins a preferred source we put it first so the
     // pipeline asks it before everything else — but we still keep the
     // other providers as fallback. A pinned source that returns a
-    // wrong-song match (e.g. NetEase confidently serving THE MUSMUS for
-    // a Qeiru video) is still wrong; the quality gate further down will
+    // wrong-song match (e.g. NetEase confidently serving THE PALLET for
+    // a Keoru video) is still wrong; the quality gate further down will
     // discard it and the rest of the chain (incl. Description) gets a
     // shot. "Preferred" means "preferred", not "exclusive".
     if (![preferred isEqualToString:@"auto"]) {
@@ -670,8 +670,8 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
 // True if the matched track's title and artist look reasonably close to
 // what the caller searched for. Provider-reported `inexact` is unreliable
 // — NetEase returns inexact=NO for any track sharing a title even if the
-// artist is completely different (THE MUSMUS / タイムカプセル returned
-// for a Qeiru search). We do our own check based on string similarity so
+// artist is completely different (THE PALLET / ペーパーランプ returned
+// for a Keoru search). We do our own check based on string similarity so
 // the same logic applies whether the provider claims exact or inexact.
 //
 // Note on the duration escape hatch: a previous iteration accepted
@@ -679,7 +679,7 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
 // within ~5s. That assumption was wrong — Japanese vocaloid cover
 // culture means a same-title-same-length cover by a different artist
 // is often genuinely a different track with completely different lyrics
-// (e.g. 冥河's cover of sato noco's 「以上、n番観測地から…」). Better
+// (e.g. 黒川's cover of ito noco's 「以下、n番停留所から…」). Better
 // to reject and let the AI normalize re-pass try again than show
 // confidently-wrong lyrics.
 - (BOOL)result:(YTMULyricsResult *)result similarToInfo:(YTMULyricsSearchInfo *)info {
@@ -687,8 +687,8 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
     // Build the candidate (title, artist) pairs to test against. Start
     // with the raw info, then fold in any normalize-cache candidates
     // for this videoId. On second-or-later replays of a song where the
-    // player's channel-name artist (e.g. "Nao") doesn't match the
-    // actual track artist (e.g. "夏央"), a NetEase cache hit looks
+    // player's channel-name artist (e.g. "Aki") doesn't match the
+    // actual track artist (e.g. "秋央"), a NetEase cache hit looks
     // like a wrong-song match by raw info alone — and we re-discover
     // the same NetEase hit via normalize re-pass anyway, paying the
     // full LRCLib-timeout penalty in between. Including normalized
@@ -795,7 +795,7 @@ static NSString *YTMULyricsAgeString(NSNumber *stamp) {
 
         // Imperfect — only consider as fallback when the title and artist
         // actually match what the caller searched for. A wrong-artist
-        // result (NetEase returning THE MUSMUS for a Qeiru search) just
+        // result (NetEase returning THE PALLET for a Keoru search) just
         // misleads the user if we surface it; drop it so the rest of the
         // chain (other providers, AI normalizer re-pass) can try. If no
         // provider produces a similar match, we return nil from this pass
@@ -1002,9 +1002,9 @@ static CGFloat YTMULMBestArtistSimilarity(NSArray<NSString *> *artists, NSString
 
     // Even when the provider reports inexact=NO, the matched track can be
     // a different song that just shares a title (NetEase routinely returns
-    // "タイムカプセル" by THE MUSMUS for a YT video that's actually
-    // Qeiru's track of the same name; LRCLib has done the same with
-    // "Ex Luna Scientia"). Cross-check the matched metadata against the
+    // "ペーパーランプ" by THE PALLET for a YT video that's actually
+    // Keoru's track of the same name; LRCLib has done the same with
+    // "Ex Nova Scientia"). Cross-check the matched metadata against the
     // YT input — if either side diverges hard, skip the high-quality
     // shortcut so the AI normalizer gets a chance to re-pass.
     if (info.title.length && result.title.length) {

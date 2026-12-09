@@ -38,9 +38,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Generate a romaji-preferring alternate candidate. last.fm's canonical
 // entry for a Vocaloid/JP track is sometimes the ROMAJI form (e.g.
-// tosho_aTe's "Shizume Chiku Zensen (feat. Nurse Robot_Type T)" has
+// kuro_aMe's "Nagare Machi Kouro (feat. Nurse Robot_Type T)" has
 // 350 listeners while the CJK form has none), and sometimes the CJK
-// form (e.g. MiMi's "海辺の電話ボックス" has 355 listeners while romaji
+// form (e.g. RiRu's "駅前の古い時計台" has 355 listeners while romaji
 // has 3). Without trying both, we'd lose half the canonical matches.
 //
 // Returns nil if the input track doesn't have a "CJK - Romaji" split
@@ -56,8 +56,8 @@ NS_ASSUME_NONNULL_BEGIN
 // "X / Y" structure and the Tier 1 cleaner didn't recognize Y as an
 // artist name or known voicebank, we don't strip it — leaving the
 // full "X / Y" form. But last.fm often has BOTH "X / Y" and a cleaner
-// "X" entry, with very different listener counts. Example: rinri's
-// "終着 / 鳴花ヒメ" = 23 listeners, while "終着" alone = 43 listeners
+// "X" entry, with very different listener counts. Example: nonri's
+// "始発 / 鳴花ヒメ" = 23 listeners, while "始発" alone = 43 listeners
 // (43 > 23 because 鳴花ヒメ is a CeVIO voicebank not in our list, so
 // uploaders splitting the same song differently caused the fragmented
 // entries).
@@ -74,10 +74,10 @@ NS_ASSUME_NONNULL_BEGIN
                                                           album:(nullable NSString *)album;
 
 // Generate sub-artist candidates for collaboration credits. YT Music's
-// artist field often joins multiple artists ("zuki & 初音ミク",
-// "PIKASONIC & Tatsunoshin", "Aiobahn × 牧野由依"). last.fm's canonical
+// artist field often joins multiple artists ("roki & 初音ミク",
+// "TOKAMERIC & Kanenoshin", "Aiobahn × 槙野ゆい"). last.fm's canonical
 // entry, however, is frequently filed under JUST ONE of them (e.g.
-// "Zuki" alone owns "一度でいいから頭を撫でて" — 81 listeners, while
+// "Roki" alone owns "一度でいいから手を振って" — 81 listeners, while
 // the joint artist orphans to 0). Returns an ordered array starting
 // with the FULL input followed by each sub-artist split on common
 // separators (& × ・ 、 , and " feat./ft./featuring/x " variants).
