@@ -16,7 +16,7 @@
 
 ## Build
 
-- Rootful: `make clean package`; rootless: `make clean package ROOTLESS=1`; roothide: `make clean package ROOTHIDE=1`; sideloading: `make clean package SIDELOADING=1 FINALPACKAGE=1`.
+- Rootful: `make clean package`; rootless: `make clean package ROOTLESS=1`; roothide: `make clean package ROOTHIDE=1` (needs roothide's Theos fork); sideloading: `make clean package SIDELOADING=1 FINALPACKAGE=1`.
 - Local IPA: `THEOS=/path/to/theos scripts/build_sideload_ipa.sh <decrypted.ipa> [output.ipa] [display-name] [bundle-id]` (needs `cyan`: `brew install pipx`, then `pipx install --force https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip`). `THEOS` defaults to `$HOME/theos`.
 - Bump `PACKAGE_VERSION` in `Makefile` and `Version` in `control` before a release package.
 - After moving to a new base IPA, run `python3 scripts/hook_drift.py <old.ipa> <new.ipa>`: it lists `%hook` methods and KVC keys that no longer resolve. The usual fix is hooking a renamed class (often `…Impl`) next to the old hook and keeping the old one.
@@ -69,7 +69,7 @@
 - `Source/Prefs/`: settings screens; each subclasses `YTMUSettingsTableController`, whose controls use the settings key as `accessibilityIdentifier`.
 - `Source/Lyrics/`, `Source/Translation/`, `Source/Scrobbling/`: the features above.
 - `Source/Utils/`: shared helpers (`YTMUSettings`, `YTMUKVC`, `YTMUPaths`, `YTMUDigest`, `YTMUPlistStore`, `YTMUInflightCoalescer`, `YTMUConcurrencyLimiter`, `YTMUWeakProxy`, `YTMURefusalBackoff`, `YTMUStaleConnectionRetry`). Use them before writing another copy. `Source/Utils/lib/` and `Source/Utils/MobileFFmpeg/` are vendored.
-- `layout/…/YTMusicUltimate.bundle/`: icons and `Localizable.strings`. `Resources/`: repository artwork. `scripts/`: local helpers.
+- `layout/…/YTMusicUltimate.bundle/`: icons and `Localizable.strings`. `scripts/`: local helpers.
 
 ## Debugging
 
