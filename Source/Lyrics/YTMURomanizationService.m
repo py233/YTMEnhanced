@@ -1,9 +1,16 @@
 #import "YTMURomanizationService.h"
 #import "YTMULyricsTextProcessor.h"
 #import "../Utils/YTMUConcurrencyLimiter.h"
+#import "../Utils/YTMURefusalBackoff.h"
+
+// Google's "unusual traffic" block outlasts any short pause, so asking again
+// soon only adds requests to it.
+static const NSTimeInterval YTMURomanizationRefusalPause = 300.0;
+static const NSTimeInterval YTMURomanizationRefusalPauseMax = 3600.0;
 
 @interface YTMURomanizationService ()
 @property (nonatomic, strong) NSCache<NSString *, NSArray<NSString *> *> *memoryCache;
+@property (nonatomic, strong) YTMURefusalBackoff *refusals;
 @end
 
 @implementation YTMURomanizationService
@@ -21,8 +28,18 @@
         _endpointBaseURL = @"https://translate.googleapis.com";
         _memoryCache = [[NSCache alloc] init];
         _memoryCache.countLimit = 8;
+        _refusals = [[YTMURefusalBackoff alloc] initWithBase:YTMURomanizationRefusalPause max:YTMURomanizationRefusalPauseMax];
     }
     return self;
+}
+
+- (void)setEndpointBaseURL:(NSString *)endpointBaseURL {
+    _endpointBaseURL = [endpointBaseURL copy];
+    self.refusals = [[YTMURefusalBackoff alloc] initWithBase:YTMURomanizationRefusalPause max:YTMURomanizationRefusalPauseMax];
+}
+
+- (BOOL)isPaused {
+    return self.refusals.paused;
 }
 
 #pragma mark - Classification
@@ -73,6 +90,70 @@
     YTMULyricsLog(@"romanization memory cache cleared");
 }
 
+#pragma mark - System transliteration
+
+static NSString *YTMURomanizationAnyLatin(NSString *text) {
+    NSMutableString *mutable = [text mutableCopy];
+    CFStringTransform((__bridge CFMutableStringRef)mutable, NULL, kCFStringTransformToLatin, NO);
+    return mutable;
+}
+
+// A token that reads as nothing in Latin letters: the punctuation a line
+// keeps, at the end of the word before it.
+static NSString *YTMURomanizationPunctuation(NSString *token) {
+    static NSDictionary<NSString *, NSString *> *map;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        map = @{@"、": @",", @"，": @",", @",": @",", @"。": @".", @"．": @".", @".": @".",
+                @"！": @"!", @"!": @"!", @"？": @"?", @"?": @"?", @"…": @"...", @"‥": @".."};
+    });
+    NSMutableString *out = [NSMutableString string];
+    [token enumerateSubstringsInRange:NSMakeRange(0, token.length) options:NSStringEnumerationByComposedCharacterSequences
+                           usingBlock:^(NSString *character, __unused NSRange range, __unused NSRange enclosing, __unused BOOL *stop) {
+        NSString *mark = map[character];
+        if (mark) [out appendString:mark];
+    }];
+    return out;
+}
+
+- (NSString *)systemRomanizationOfText:(NSString *)text sourceLanguage:(NSString *)sourceLanguage {
+    NSString *line = [text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!line.length) return @"";
+    BOOL japanese = [sourceLanguage.lowercaseString hasPrefix:@"ja"] || [YTMULyricsTextProcessor hasJapaneseKana:line];
+    NSCharacterSet *spaces = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    if (!japanese) {
+        NSArray<NSString *> *words = [YTMURomanizationAnyLatin(line) componentsSeparatedByCharactersInSet:spaces];
+        return [[words filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]] componentsJoinedByString:@" "];
+    }
+
+    NSDictionary<NSString *, NSString *> *particles = @{@"は": @"wa", @"へ": @"e", @"を": @"o"};
+    NSCharacterSet *readable = [NSCharacterSet alphanumericCharacterSet];
+    NSMutableString *out = [NSMutableString string];
+    CFLocaleRef locale = CFLocaleCreate(NULL, CFSTR("ja"));
+    CFStringTokenizerRef tokenizer = CFStringTokenizerCreate(NULL, (__bridge CFStringRef)line, CFRangeMake(0, (CFIndex)line.length),
+                                                             kCFStringTokenizerUnitWordBoundary, locale);
+    while (CFStringTokenizerAdvanceToNextToken(tokenizer) != kCFStringTokenizerTokenNone) {
+        CFRange range = CFStringTokenizerGetCurrentTokenRange(tokenizer);
+        NSString *token = [line substringWithRange:NSMakeRange((NSUInteger)range.location, (NSUInteger)range.length)];
+        if (![token stringByTrimmingCharactersInSet:spaces].length) continue;
+        NSString *word = particles[token];
+        if (!word) word = CFBridgingRelease(CFStringTokenizerCopyCurrentTokenAttribute(tokenizer, kCFStringTokenizerAttributeLatinTranscription));
+        // A token the tokenizer has no reading for: kana still read through
+        // Any-Latin; kanji stay as they are rather than read as Mandarin.
+        if (!word.length && ![YTMULyricsTextProcessor hasCJKIdeograph:token]) word = YTMURomanizationAnyLatin(token);
+        if (!word.length) word = token;
+        if ([word rangeOfCharacterFromSet:readable].location == NSNotFound) {
+            [out appendString:YTMURomanizationPunctuation(token)];
+            continue;
+        }
+        if (out.length) [out appendString:@" "];
+        [out appendString:word];
+    }
+    CFRelease(tokenizer);
+    if (locale) CFRelease(locale);
+    return out;
+}
+
 #pragma mark - Network
 
 static NSString *YTMURomanizationFormEncode(NSString *value) {
@@ -87,9 +168,18 @@ static NSString *YTMURomanizationFormEncode(NSString *value) {
     return [encoded stringByReplacingOccurrencesOfString:@"%20" withString:@"+"];
 }
 
-- (void)romanizeText:(NSString *)text sourceLanguage:(NSString *)sourceLanguage completion:(void (^)(NSString *))completion {
+- (void)romanizeText:(NSString *)text sourceLanguage:(NSString *)sourceLanguage completion:(void (^)(NSString *, BOOL))completion {
     if (!text.length) {
-        completion(@"");
+        completion(@"", NO);
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    void (^systemRead)(void) = ^{
+        completion([weakSelf systemRomanizationOfText:text sourceLanguage:sourceLanguage] ?: @"", YES);
+    };
+    YTMURefusalBackoff *refusals = self.refusals;
+    if (refusals.paused) {
+        systemRead();
         return;
     }
     // translate.googleapis.com with client=gtx is the long-stable public
@@ -107,7 +197,7 @@ static NSString *YTMURomanizationFormEncode(NSString *value) {
         base, YTMURomanizationFormEncode(source), YTMURomanizationFormEncode(text)];
     NSURL *url = [NSURL URLWithString:urlString];
     if (!url) {
-        completion(@"");
+        systemRead();
         return;
     }
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
@@ -122,10 +212,19 @@ static NSString *YTMURomanizationFormEncode(NSString *value) {
     [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         if (error) {
             YTMULyricsLog(@"google romanization network error: %@", error.localizedDescription);
-            completion(@"");
+            systemRead();
             return;
         }
         NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        if (status == 429 || status == 403 || status == 503) {
+            // A refusal, not a missing reading: every line would get the same.
+            NSTimeInterval pause = [refusals noteRefusalWaiting:refusals.base];
+            if (pause > 0) {
+                YTMULyricsLog(@"google romanization refused HTTP %ld — system transliteration for %.0fs", (long)status, pause);
+            }
+            systemRead();
+            return;
+        }
         if (status < 200 || status >= 300) {
             NSString *preview = @"";
             if (data.length) {
@@ -133,7 +232,7 @@ static NSString *YTMURomanizationFormEncode(NSString *value) {
                 preview = [[NSString alloc] initWithData:[data subdataWithRange:NSMakeRange(0, headLen)] encoding:NSUTF8StringEncoding] ?: @"<non-utf8>";
             }
             YTMULyricsLog(@"google romanization HTTP %ld bodyLen=%lu preview=%@", (long)status, (unsigned long)data.length, preview);
-            completion(@"");
+            systemRead();
             return;
         }
         NSError *jsonError = nil;
@@ -146,10 +245,11 @@ static NSString *YTMURomanizationFormEncode(NSString *value) {
             }
             YTMULyricsLog(@"google romanization JSON parse failed err=%@ bodyLen=%lu preview=%@",
                           jsonError.localizedDescription ?: @"<empty>", (unsigned long)data.length, preview);
-            completion(@"");
+            systemRead();
             return;
         }
-        completion([YTMULyricsTextProcessor googleTransliterationFromJSON:json] ?: @"");
+        [refusals noteAnswered];
+        completion([YTMULyricsTextProcessor googleTransliterationFromJSON:json] ?: @"", NO);
     }] resume];
 }
 
@@ -158,12 +258,13 @@ static NSString *YTMURomanizationFormEncode(NSString *value) {
        sourceLanguage:(NSString *)sourceLanguage
                  into:(NSMutableArray<NSString *> *)romanized
        shouldContinue:(BOOL (^)(void))shouldContinue
-           completion:(void (^)(NSArray<NSString *> *))completion {
+           completion:(void (^)(NSArray<NSString *> *, NSIndexSet *))completion {
     NSUInteger total = MIN(items.count, limit);
     if (total == 0) {
-        completion([romanized copy]);
+        completion([romanized copy], [NSIndexSet indexSet]);
         return;
     }
+    NSMutableIndexSet *systemRead = [NSMutableIndexSet indexSet];
     // Google's per-segment endpoint is happy to take parallel requests as
     // long as we don't pummel it; 6 in flight cuts wall time ~5x over a
     // serial chain without tripping rate limits.
@@ -178,16 +279,25 @@ static NSString *YTMURomanizationFormEncode(NSString *value) {
         NSString *text = item[@"text"] ?: @"";
         typeof(self) strongSelf = weakSelf;
         if (!strongSelf) { done(); return; }
-        [strongSelf romanizeText:text sourceLanguage:sourceLanguage completion:^(NSString *value) {
+        [strongSelf romanizeText:text sourceLanguage:sourceLanguage completion:^(NSString *value, BOOL bySystem) {
             if (value.length) {
                 @synchronized (romanized) {
                     if (lineIndex < romanized.count) romanized[lineIndex] = value;
+                    if (bySystem) [systemRead addIndex:lineIndex];
                 }
             }
             done();
         }];
     } completion:^{
-        dispatch_async(dispatch_get_main_queue(), ^{ completion([romanized copy]); });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSArray<NSString *> *values;
+            NSIndexSet *read;
+            @synchronized (romanized) {
+                values = [romanized copy];
+                read = [systemRead copy];
+            }
+            completion(values, read);
+        });
     }];
 }
 

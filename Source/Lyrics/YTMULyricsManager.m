@@ -491,7 +491,8 @@ static BOOL YTMULyricsProviderTimesWords(id<YTMULyricsProvider> provider) {
                        info:(YTMULyricsSearchInfo *)info
                    cacheKey:(NSString *)cacheKey
             requestedSource:(NSString *)requestedSource
-         requestedLineCount:(NSUInteger)requestedLineCount {
+         requestedLineCount:(NSUInteger)requestedLineCount
+                       keep:(BOOL)keep {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (generation != self.requestGeneration || ![info.videoId isEqualToString:self.activeVideoId]) return;
         YTMULyricsResult *current = [self.currentResult copy];
@@ -552,14 +553,17 @@ static BOOL YTMULyricsProviderTimesWords(id<YTMULyricsProvider> provider) {
         // Cache the partial result too — re-running 28 HTTP roundtrips
         // every replay just to recover the same partial set is what made
         // the old "complete=NO ⇒ delete cache" behavior so painful.
-        // Empty arrays still don't get cached (nothing to remember).
+        // Empty arrays still don't get cached (nothing to remember), and
+        // neither do lines the system read while Google refused: the next
+        // play asks Google again.
         BOOL anyFilled = filled > 0;
-        [[YTMURomanizationService sharedService] storeLines:anyFilled ? lineTexts : nil forKey:cacheKey];
-        if (current.sourceName.length && anyFilled) {
+        if (keep) [[YTMURomanizationService sharedService] storeLines:anyFilled ? lineTexts : nil forKey:cacheKey];
+        if (keep && current.sourceName.length && anyFilled) {
             NSString *lyricsCacheKey = [YTMULyricsCache cacheKeyForInfo:info source:current.sourceName];
             [[YTMULyricsCache sharedCache] storeResult:current forKey:lyricsCacheKey];
         }
-        YTMULyricsLog(@"google romanization applied videoId=%@ filled=%lu/%lu lines=%lu",
+        YTMULyricsLog(@"%@ romanization applied videoId=%@ filled=%lu/%lu lines=%lu",
+                      keep ? @"google" : @"system",
                       info.videoId,
                       (unsigned long)filled,
                       (unsigned long)needed,
@@ -585,7 +589,7 @@ static BOOL YTMULyricsProviderTimesWords(id<YTMULyricsProvider> provider) {
     NSArray<NSString *> *cached = [service cachedLinesForKey:cacheKey];
     if (cached.count == source.count) {
         [self applyRomanizedLines:cached generation:generation info:info cacheKey:cacheKey
-                  requestedSource:requestedSource requestedLineCount:requestedLineCount];
+                  requestedSource:requestedSource requestedLineCount:requestedLineCount keep:YES];
         return;
     }
 
@@ -603,9 +607,9 @@ static BOOL YTMULyricsProviderTimesWords(id<YTMULyricsProvider> provider) {
     NSUInteger limit = MIN(items.count, (NSUInteger)160);
     [service romanizeItems:items limit:limit sourceLanguage:sourceLanguage into:romanized
             shouldContinue:^BOOL{ typeof(self) strongSelf = weakSelf; return strongSelf != nil && generation == strongSelf.requestGeneration; }
-                completion:^(NSArray<NSString *> *values) {
+                completion:^(NSArray<NSString *> *values, NSIndexSet *systemRead) {
         [self applyRomanizedLines:values generation:generation info:info cacheKey:cacheKey
-                  requestedSource:requestedSource requestedLineCount:requestedLineCount];
+                  requestedSource:requestedSource requestedLineCount:requestedLineCount keep:systemRead.count == 0];
     }];
 }
 
