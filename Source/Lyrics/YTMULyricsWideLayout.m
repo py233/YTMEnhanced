@@ -219,7 +219,8 @@ static const CGFloat kGrabberHeight = 24.0;
         CGFloat rowBottom = MAX(CGRectGetMaxY(spec.artistFrame), CGRectGetMaxY(spec.menuButtonFrame));
         spec.controlsFrame = showsControls ? CGRectMake(columnX, rowBottom + 6.0, columnW, controlsHeight) : CGRectZero;
 
-        CGFloat lyricsTop = safe.top + 8.0;
+        // Under the grabber, which the screen's centre puts over this column.
+        CGFloat lyricsTop = CGRectGetMaxY(spec.grabberFrame) + 2.0;
         CGFloat lyricsW = MAX(200.0, MIN(toolX - 14.0, right) - rightX);
         lyricsW = MIN(lyricsW, 640.0);
         spec.lyricsFrame = CGRectMake(rightX, lyricsTop, lyricsW, MAX(120.0, lyricsBottom - lyricsTop));

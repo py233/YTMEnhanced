@@ -120,6 +120,8 @@ YTMU_TEST(LyricsPhone_spec_onItsSide_coverLeft_lyricsRight_toolsAtTheEdge) {
                     "%@: cover, title, player down the left", name);
         YTMU_ASSERT(CGRectGetMaxX(spec.controlsFrame) < CGRectGetMinX(spec.lyricsFrame), "%@: lyrics right of the player", name);
         YTMU_ASSERT(spec.lyricsFrame.size.width >= 200, "%@: lyrics column %.0f wide", name, spec.lyricsFrame.size.width);
+        YTMU_ASSERT(CGRectGetMinY(spec.lyricsFrame) >= CGRectGetMaxY(spec.grabberFrame) || !CGRectIntersectsRect(spec.lyricsFrame, spec.grabberFrame),
+                    "%@: the grabber is not over the lyrics", name);
         NSMutableArray<NSValue *> *tools = [spec.toolButtonFrames mutableCopy];
         [tools insertObject:@(spec.routeButtonFrame) atIndex:3];
         [tools addObject:@(spec.immersiveButtonFrame)];
