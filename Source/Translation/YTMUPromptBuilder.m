@@ -43,6 +43,7 @@
     ];
     NSMutableArray *bodyLines = [NSMutableArray arrayWithCapacity:req.lines.count];
     [req.lines enumerateObjectsUsingBlock:^(NSString *line, NSUInteger i, BOOL *stop) {
+        if (i > 0 && [req.breaksBefore containsIndex:i]) [bodyLines addObject:@""];
         [bodyLines addObject:[NSString stringWithFormat:@"%lu. %@", (unsigned long)(i + 1), line]];
     }];
     NSString *header = [headerLines componentsJoinedByString:@"\n"];

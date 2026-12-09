@@ -404,11 +404,56 @@ static void YTMUCompleteOnMain(void (^block)(void)) {
     });
 }
 
+// Blank and symbols-only lines (stanza breaks, YouTube Music's "♪") are not
+// sent. Asked with them, qwen3.8-flash merged two lines of nagisa's "tide",
+// filled the blank entry with the next line's translation and kept the count,
+// so every line after it showed its neighbour's translation. Without them a
+// merge can only leave a line untranslated; the break is shown to the model
+// as an unnumbered blank line, and the lines left out get no translation.
 - (void)translateLines:(NSArray<NSString *> *)lines
                videoId:(NSString *)videoId
                  title:(NSString *)title
                 artist:(NSString *)artist
             completion:(void (^)(NSArray<NSString *> * _Nullable, NSError * _Nullable))completion {
+    NSMutableArray<NSString *> *sent = [NSMutableArray arrayWithCapacity:lines.count];
+    NSMutableArray<NSNumber *> *positions = [NSMutableArray arrayWithCapacity:lines.count];
+    NSMutableIndexSet *breaks = [NSMutableIndexSet indexSet];
+    BOOL skippedSince = NO;
+    for (NSUInteger i = 0; i < lines.count; i++) {
+        NSString *line = [lines[i] isKindOfClass:[NSString class]] ? lines[i] : @"";
+        if ([YTMUPromptBuilder isSkippableLine:line]) { skippedSince = YES; continue; }
+        if (skippedSince && sent.count) [breaks addIndex:sent.count];
+        skippedSince = NO;
+        [positions addObject:@(i)];
+        [sent addObject:line];
+    }
+    if (sent.count == lines.count) {
+        [self translateSentLines:lines breaksBefore:nil videoId:videoId title:title artist:artist completion:completion];
+        return;
+    }
+    NSUInteger total = lines.count;
+    void (^expand)(NSArray<NSString *> *, NSError *) = ^(NSArray<NSString *> *translated, NSError *error) {
+        if (!translated) { completion(nil, error); return; }
+        NSMutableArray<NSString *> *full = [NSMutableArray arrayWithCapacity:total];
+        for (NSUInteger i = 0; i < total; i++) [full addObject:@""];
+        [positions enumerateObjectsUsingBlock:^(NSNumber *position, NSUInteger i, BOOL *stop) {
+            if (i < translated.count) full[position.unsignedIntegerValue] = translated[i];
+        }];
+        completion(full, nil);
+    };
+    if (!sent.count) {
+        YTMUCompleteOnMain(^{ expand(@[], nil); });
+        return;
+    }
+    [self translateSentLines:sent breaksBefore:breaks videoId:videoId title:title artist:artist completion:expand];
+}
+
+- (void)translateSentLines:(NSArray<NSString *> *)lines
+              breaksBefore:(nullable NSIndexSet *)breaks
+                   videoId:(NSString *)videoId
+                     title:(NSString *)title
+                    artist:(NSString *)artist
+                completion:(void (^)(NSArray<NSString *> * _Nullable, NSError * _Nullable))completion {
     if (!lines.count) {
         YTMUCompleteOnMain(^{ completion(@[], nil); });
         return;
@@ -466,6 +511,7 @@ static void YTMUCompleteOnMain(void (^block)(void)) {
                        language);
 
     YTMUTranslationRequest *request = [self requestWithLines:lines title:title artist:artist targetCode:language];
+    request.breaksBefore = breaks;
 
     void (^handleFailure)(NSError *) = ^(NSError *error) {
         if ([self shouldFallbackPerLineForError:error lineCount:lines.count]) {

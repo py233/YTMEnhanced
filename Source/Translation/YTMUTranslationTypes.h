@@ -53,6 +53,11 @@ NSError *YTMUTranslationHTTPError(NSString *label, NSInteger status, NSData *_Nu
 @property (nonatomic, copy) NSString *targetLanguageCode;       // e.g. "zh-Hans", "auto"
 @property (nonatomic, copy) NSString *resolvedTargetLanguage;   // human-readable, e.g. "Simplified Chinese"
 @property (nonatomic, copy) NSArray<NSString *> *lines;
+// Indexes into `lines` that follow a blank or symbols-only line of the song
+// (a stanza break, YouTube Music's "♪"). Those lines are not sent: the prompt
+// shows the break as an unnumbered blank line, so the model has no empty
+// entry it could fill with the next line's translation.
+@property (nonatomic, copy, nullable) NSIndexSet *breaksBefore;
 @end
 
 @protocol YTMULLMCompletionProvider <NSObject>
