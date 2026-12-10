@@ -33,7 +33,8 @@ typedef NS_ENUM(NSInteger, YTMULLMOpenAIAPI) {
 // `reasoning_effort` (Chat Completions) / `reasoning.effort` (Responses).
 @property (nonatomic, copy, nullable) NSString *reasoningEffort;
 
-// Anthropic Messages only: `thinking: {type: disabled}`.
+// `thinking: {type: disabled}` on Anthropic Messages and Chat Completions
+// (DeepSeek's spelling; the OpenCode router sets it only where it is known).
 @property (nonatomic) BOOL disableThinking;
 // Anthropic Messages only: ask for the model's quickest answer — lowest
 // effort, thinking off — stepping down to what the model accepts. Set on

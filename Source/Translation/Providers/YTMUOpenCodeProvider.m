@@ -389,6 +389,12 @@ static NSMutableSet<NSString *> *YTMUOpenCodePlainModels(void) {
 //     and wrote nothing; at "none" it answered in seconds.
 //   • Messages: `thinking: disabled` where the catalog says thinking can be
 //     switched off.
+//   • DeepSeek on Chat Completions: thinking is on by default and still on
+//     at "low", the lowest effort it lists. Its documented switch,
+//     `thinking: {type: disabled}`, takes precedence over the effort, which
+//     stays as the fallback. The other models with a switch on this route
+//     (Kimi, MiniMax, Qwen) name theirs differently, so they keep the
+//     effort only.
 //   • A model that still reasons gets output headroom on top of the cap
 //     (a ceiling, not a charge), clamped to its output limit.
 // Plus: no temperature for models that reject it, no JSON mode for models
@@ -440,6 +446,7 @@ static NSMutableSet<NSString *> *YTMUOpenCodePlainModels(void) {
     if (reasons && (openAIFamily || messagesFamily)) {
         NSArray *efforts = [reasoning[@"effort"] isKindOfClass:[NSArray class]] ? reasoning[@"effort"] : @[];
         BOOL stillReasons = YES;
+        BOOL toggle = [reasoning[@"toggle"] isKindOfClass:[NSNumber class]] && [reasoning[@"toggle"] boolValue];
         if (openAIFamily) {
             for (NSString *effort in @[@"none", @"minimal", @"low"]) {
                 if ([efforts containsObject:effort]) {
@@ -448,7 +455,13 @@ static NSMutableSet<NSString *> *YTMUOpenCodePlainModels(void) {
                     break;
                 }
             }
-        } else if ([reasoning[@"toggle"] isKindOfClass:[NSNumber class]] && [reasoning[@"toggle"] boolValue]) {
+            // Headroom stays as if it still reasons, in case a gateway drops the switch.
+            id canonical = entry[@"canonical_id"];
+            if (stillReasons && toggle && [family isEqualToString:YTMUOpenCodeFamilyChat]
+                && [canonical isKindOfClass:[NSString class]] && [canonical hasPrefix:@"deepseek/"]) {
+                endpoint.disableThinking = YES;
+            }
+        } else if (toggle) {
             endpoint.disableThinking = YES;
             stillReasons = NO;
         }

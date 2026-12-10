@@ -214,6 +214,7 @@ typedef void (^YTMUOpenAITextCompletion)(NSString *_Nullable text, NSError *_Nul
         } mutableCopy];
         if (jsonMode) body[@"response_format"] = @{@"type": @"json_object"};
         if (effort.length) body[@"reasoning_effort"] = effort;
+        if (endpoint.disableThinking) body[@"thinking"] = @{@"type": @"disabled"};
         return body;
     }
     NSMutableDictionary *body = [@{

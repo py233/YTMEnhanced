@@ -56,6 +56,13 @@ static NSDictionary *OCCatalog(NSString *base) {
     NSDictionary *google = @{@"base_url": [base stringByAppendingString:@"/google/v1beta"]};
     NSMutableDictionary *embedding = [OCModel(@"embed-x", @"embeddings", @{@"embeddings": openai}, nil, 0.02) mutableCopy];
     embedding[@"type"] = @"embedding";
+    // Chat Completions with a thinking switch: DeepSeek (whose spelling is
+    // known) and another vendor.
+    NSDictionary *switchable = @{@"reasoning": @{@"supported": @YES, @"toggle": @YES, @"effort": @[@"low", @"high", @"max"]}};
+    NSMutableDictionary *deepseek = [OCModel(@"ds-x", @"chat-completions", @{@"chat-completions": openai}, switchable, 0.12) mutableCopy];
+    deepseek[@"canonical_id"] = @"deepseek/ds-x";
+    NSMutableDictionary *kimi = [OCModel(@"kimi-x", @"chat-completions", @{@"chat-completions": openai}, switchable, 0.6) mutableCopy];
+    kimi[@"canonical_id"] = @"moonshotai/kimi-x";
     return @{@"data": @[
         // hy4: Chat Completions, effort none/high, no structured_output key.
         OCModel(@"hy4", @"chat-completions", @{@"chat-completions": openai},
@@ -71,6 +78,8 @@ static NSDictionary *OCCatalog(NSString *base) {
         OCModel(@"elsewhere-x", @"chat-completions", @{@"chat-completions": @{@"base_url": @"https://elsewhere.example/openai/v1"}},
                 @{@"reasoning": @{@"supported": @NO}}, 0.3),
         OCModel(@"free-x", @"chat-completions", @{@"chat-completions": openai}, nil, 0),
+        deepseek,
+        kimi,
         embedding,
     ]};
 }
@@ -212,6 +221,24 @@ YTMU_TEST(OpenCode_routesEachModelToItsNativeAPI_withGoHeaders_andCheapestReason
     YTMU_ASSERT(body[@"generationConfig"][@"temperature"] == nil, "temperature must be left out: %@", body[@"generationConfig"]);
     YTMU_ASSERT_EQ_STR(OCHeader(post, @"x-goog-api-key"), @"oc-key");
 
+    // ds-x: DeepSeek still thinks at "low", so the switch goes along; the
+    // effort and the headroom stay in case a gateway drops it.
+    OCConfigure(@"ds-x");
+    error = OCTranslate(provider, &lines);
+    post = OCPosts(server).lastObject;
+    body = OCBody(post);
+    YTMU_ASSERT(error == nil && [post.path hasSuffix:@"/openai/v1/chat/completions"], "ds-x: %@ / %@", error, post.path);
+    YTMU_ASSERT_EQ_STR(body[@"thinking"][@"type"], @"disabled");
+    YTMU_ASSERT_EQ_STR(body[@"reasoning_effort"], @"low");
+    YTMU_ASSERT_EQ_INT([body[@"max_tokens"] integerValue], 8192 + 4096);
+
+    // kimi-x: a switch whose spelling is not known here: the effort only.
+    OCConfigure(@"kimi-x");
+    error = OCTranslate(provider, &lines);
+    body = OCBody(OCPosts(server).lastObject);
+    YTMU_ASSERT(error == nil && body[@"thinking"] == nil, "kimi-x must not get DeepSeek's switch: %@ / %@", error, body);
+    YTMU_ASSERT_EQ_STR(body[@"reasoning_effort"], @"low");
+
     // A model that does not reason gets nothing extra.
     OCConfigure(@"plain-x");
     error = OCTranslate(provider, &lines);
@@ -262,7 +289,7 @@ YTMU_TEST(OpenCode_freeAndNonChatModels_failClearly_andThePickerLeavesThemOut) {
     __block YTMULLMModelList *list = nil; __block BOOL done = NO;
     [provider fetchModelListWithCompletion:^(YTMULLMModelList *l, NSError *e) { list = l; done = YES; }];
     YTMU_ASSERT(YTMUTestWaitUntil(5, ^BOOL{ return done; }), "picker list never came");
-    YTMU_ASSERT(([list.identifiers isEqualToArray:@[@"claude-x", @"elsewhere-x", @"gem-x", @"gpt-x", @"hy4", @"plain-x"]]), "picker list: %@", list.identifiers);
+    YTMU_ASSERT(([list.identifiers isEqualToArray:@[@"claude-x", @"ds-x", @"elsewhere-x", @"gem-x", @"gpt-x", @"hy4", @"kimi-x", @"plain-x"]]), "picker list: %@", list.identifiers);
     [server stop];
 }
 
@@ -294,6 +321,29 @@ YTMU_TEST(OpenCode_aRefusedReasoningKnob_isRetriedPlainOnce_andRemembered) {
     error = OCTranslate(provider, &lines);
     posts = OCPosts(server);
     YTMU_ASSERT(error == nil && posts.count == 3 && !OCBody(posts[2])[@"reasoning_effort"], "second call must go plain directly: %@ / %lu", error, (unsigned long)posts.count);
+    [server stop];
+}
+
+YTMU_TEST(OpenCode_aRefusedThinkingSwitch_isRetriedPlain) {
+    [YTMUOpenCodeProvider resetCachesForTesting];
+    YTMUTestHTTPServer *server = OCStartGateway();
+    NSData *(^serve)(YTMUTestHTTPRequest *, NSInteger *, NSMutableDictionary *) = server.responder;
+    server.responder = ^NSData *(YTMUTestHTTPRequest *req, NSInteger *status, NSMutableDictionary *headers) {
+        if (OCBody(req)[@"thinking"]) {
+            *status = 400;
+            headers[@"Content-Type"] = @"application/json";
+            return [@"{\"error\":{\"message\":\"unknown field thinking\"}}" dataUsingEncoding:NSUTF8StringEncoding];
+        }
+        return serve(req, status, headers);
+    };
+    YTMUOpenCodeProvider *provider = OCProvider(server);
+    OCConfigure(@"ds-x");
+
+    NSArray *lines = nil;
+    NSError *error = OCTranslate(provider, &lines);
+    NSArray *posts = OCPosts(server);
+    YTMU_ASSERT(error == nil && lines.count == 2 && posts.count == 2, "plain retry should succeed: %@ / %lu", error, (unsigned long)posts.count);
+    YTMU_ASSERT(OCBody(posts[0])[@"thinking"] && !OCBody(posts[1])[@"thinking"], "switch, then plain");
     [server stop];
 }
 
